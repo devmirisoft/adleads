@@ -2,15 +2,15 @@
 
 import { useSearchParams } from 'next/navigation';
 import { Download } from 'lucide-react';
-import { Button } from '@/modules/core/components';
+import { Button } from './ui/button';
 
-/** Downloads the leads matching the current filters. */
-export function LeadExportButton() {
+/** "Export CSV": downloads `href` with the page's current filters (all rows, not just this page). */
+export function ExportButton({ href }: { href: string }) {
   const params = new URLSearchParams(useSearchParams().toString());
   params.delete('page');
   return (
     <Button variant="outline" asChild>
-      <a href={`/api/admin/leads?${params}`} download>
+      <a href={`${href}?${params}`} download>
         <Download className="size-4" aria-hidden />
         Export CSV
       </a>

@@ -2,7 +2,7 @@ import 'server-only';
 import type { Prisma } from '@/generated/prisma/client';
 import { now } from '@/lib/clock';
 import { db } from '@/lib/db';
-import { addDays, istDate } from '@/modules/core/utils';
+import { addDays, formatPhone, istDate } from '@/modules/core/utils';
 import type { Paginated } from '@/modules/core/types';
 import type { BatchOption, EnrollmentFilters } from '../types';
 import { outstandingOffer } from './assignSeat';
@@ -24,6 +24,57 @@ export type EnrollmentListItem = Prisma.EnrollmentGetPayload<{ include: typeof l
 export async function listEnrollments(
   f: EnrollmentFilters,
 ): Promise<Paginated<EnrollmentListItem>> {
+  const { where, orderBy } = await enrollmentQuery(f);
+  const [items, total] = await Promise.all([
+    db.enrollment.findMany({
+      where,
+      include: listInclude,
+      orderBy,
+      skip: (f.page - 1) * f.pageSize,
+      take: f.pageSize,
+    }),
+    db.enrollment.count({ where }),
+  ]);
+  return { items, total, page: f.page, pageSize: f.pageSize };
+}
+
+const ymd = (d: Date) => d.toISOString().slice(0, 10);
+
+/** CSV rows (header first) for every enrollment matching the filters. */
+// ponytail: capped at 10k rows in memory, like the leads export.
+export async function exportEnrollments(f: EnrollmentFilters): Promise<unknown[][]> {
+  const rows = await db.enrollment.findMany({
+    ...(await enrollmentQuery(f)),
+    include: listInclude,
+    take: 10_000,
+  });
+  return [
+    [
+      'Name',
+      'Phone',
+      'Course',
+      'Batch',
+      'Status',
+      'Trial start',
+      'Trial end',
+      'Paid (IST)',
+      'Created (IST)',
+    ],
+    ...rows.map((e) => [
+      e.lead.name ?? e.lead.profileName,
+      formatPhone(e.lead.phoneE164),
+      e.batch.course.name,
+      e.batch.name,
+      e.status,
+      ymd(e.trialStart),
+      ymd(e.trialEnd),
+      e.paidAt,
+      e.createdAt,
+    ]),
+  ];
+}
+
+async function enrollmentQuery(f: EnrollmentFilters) {
   const today = istDate(await now());
   const where: Prisma.EnrollmentWhereInput = {
     ...(f.q && {
@@ -42,17 +93,9 @@ export async function listEnrollments(
       trialEnd: { gte: today, lte: addDays(today, f.endingInDays) },
     }),
   };
-  const [items, total] = await Promise.all([
-    db.enrollment.findMany({
-      where,
-      include: listInclude,
-      orderBy: f.endingInDays !== undefined ? { trialEnd: 'asc' } : { createdAt: 'desc' },
-      skip: (f.page - 1) * f.pageSize,
-      take: f.pageSize,
-    }),
-    db.enrollment.count({ where }),
-  ]);
-  return { items, total, page: f.page, pageSize: f.pageSize };
+  const orderBy: Prisma.EnrollmentOrderByWithRelationInput =
+    f.endingInDays !== undefined ? { trialEnd: 'asc' } : { createdAt: 'desc' };
+  return { where, orderBy };
 }
 
 /** Open and not over: bookable, since seats are unlimited. */

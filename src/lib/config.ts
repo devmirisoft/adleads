@@ -15,6 +15,9 @@ const schema = z
     DATABASE_URL: z.url(),
     NEXTAUTH_SECRET: z.string().min(32, 'use `openssl rand -base64 32`'),
     NEXTAUTH_URL: z.url().optional(),
+    // Public address for links sent to leads. Vercel sets the second one itself ("x.vercel.app").
+    APP_URL: z.url().optional(),
+    VERCEL_PROJECT_PRODUCTION_URL: optional,
 
     INTEGRATIONS_MODE: z.enum(['fake', 'live']).default('fake'),
     // Overrides INTEGRATIONS_MODE for WhatsApp only.
@@ -87,6 +90,14 @@ if (!parsed.success) {
 
 export const config = parsed.data;
 export type Config = typeof config;
+
+/**
+ * Where leads can reach this app, for tracked class links. Unset (local dev, tests): links go out
+ * as the batch's own link, untracked.
+ */
+export const publicAppUrl: string | undefined =
+  config.APP_URL?.replace(/\/$/, '') ??
+  (config.VERCEL_PROJECT_PRODUCTION_URL && `https://${config.VERCEL_PROJECT_PRODUCTION_URL}`);
 
 export function isWhatsAppLive(): boolean {
   return (config.WA_MODE ?? config.INTEGRATIONS_MODE) === 'live';

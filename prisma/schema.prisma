@@ -299,13 +299,32 @@ model Enrollment {
   createdAt        DateTime         @default(now()) @map("created_at")
   updatedAt        DateTime         @updatedAt @map("updated_at")
 
-  lead     Lead      @relation(fields: [leadId], references: [id])
-  batch    Batch     @relation(fields: [batchId], references: [id])
-  payments Payment[]
+  lead       Lead        @relation(fields: [leadId], references: [id])
+  batch      Batch       @relation(fields: [batchId], references: [id])
+  payments   Payment[]
+  linkClicks LinkClick[]
 
   @@unique([leadId, batchId])
   @@index([batchId, status])
   @@map("enrollments")
+}
+
+/// A lead tapping their personal class link (/j/<enrollmentId>) or course video link
+/// (/j/<enrollmentId>/v/<n>). Link-preview bots and signed-in staff aren't counted.
+model LinkClick {
+  id           BigInt   @id @default(autoincrement())
+  enrollmentId String   @map("enrollment_id") @db.Uuid
+  clickedAt    DateTime @default(now()) @map("clicked_at")
+  /// Course video number (1 = first); null = the live class link.
+  video        Int?
+  /// Why the tap didn't reach the class or video: expired | closed | not_now. null = it got through.
+  blocked      String?  @db.VarChar(16)
+
+  enrollment Enrollment @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)
+
+  @@index([clickedAt])
+  @@index([enrollmentId])
+  @@map("link_clicks")
 }
 
 /// A seat held for a waitlisted lead until `expiresAt`. A lead has at most one PENDING offer: a

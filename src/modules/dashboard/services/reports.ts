@@ -1,7 +1,7 @@
 import 'server-only';
 import { now } from '@/lib/clock';
 import { db } from '@/lib/db';
-import { addDays, istDate } from '@/modules/core/utils';
+import { addDays, istDate, istHour } from '@/modules/core/utils';
 
 const DAY = 86_400_000;
 /** IST calendar day "yyyy-MM-dd" → the UTC instant it starts. */
@@ -104,6 +104,102 @@ export async function getBatchPreference(range: Range) {
     value: r._count._all,
   }));
 }
+
+/**
+ * Taps per IST hour (index 0 = 12–1 AM). A lead counts once per hour per day, so a double tap or a
+ * reopen at 7:05 and 7:20 is one, the same lead at 7 PM on two days is two.
+ */
+export function clicksByHour(clicks: { enrollmentId: string; clickedAt: Date }[]): number[] {
+  const hours = Array<number>(24).fill(0);
+  const seen = new Set<string>();
+  for (const c of clicks) {
+    const hour = istHour(c.clickedAt);
+    const key = `${c.enrollmentId} ${istDate(c.clickedAt).getTime()} ${hour}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    hours[hour]++;
+  }
+  return hours;
+}
+
+const MONTHS: Record<string, number> = { '1m': 1, '3m': 3, '6m': 6, '12m': 12 };
+const ymdParam = (s?: string) => (s && /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : undefined);
+
+/**
+ * The Insights period (see INSIGHT_PERIODS) as IST dates ending today; null = all time. "1 month"
+ * on 25 Nov is 26 Oct–25 Nov. Custom with no dates picked yet is all time; with only one, open-ended.
+ */
+export function periodRange(
+  period: string | undefined,
+  from: string | undefined,
+  to: string | undefined,
+  today: Date,
+): Range | null {
+  const end = ymdOf(today);
+  if (period === 'custom') {
+    const [f, t] = [ymdParam(from), ymdParam(to)];
+    return f || t ? { from: f ?? '2000-01-01', to: t ?? end } : null;
+  }
+  if (period === '1w') return { from: ymdOf(addDays(today, -6)), to: end };
+  const months = MONTHS[period ?? ''];
+  if (!months) return null;
+  const start = new Date(today);
+  start.setUTCMonth(start.getUTCMonth() - months);
+  return { from: ymdOf(addDays(start, 1)), to: end };
+}
+
+export async function resolvePeriod(period?: string, from?: string, to?: string) {
+  return periodRange(period, from, to, istDate(await now()));
+}
+
+/**
+ * Class link taps that reached the class, in the period (null = all time): by hour, and the 50 leads
+ * who tapped most recently. Course video taps and blocked taps are logged too, but not counted here.
+ */
+// ponytail: buckets every tap in JS; a GROUP BY in SQL if a period ever holds 100k+ taps.
+export async function getClassLinkClicks(range: Range | null) {
+  const where = { video: null, blocked: null, ...(range && { clickedAt: createdIn(range) }) };
+  const [clicks, recent] = await Promise.all([
+    db.linkClick.findMany({ where, select: { enrollmentId: true, clickedAt: true } }),
+    db.linkClick.groupBy({
+      by: ['enrollmentId'],
+      where,
+      _count: { _all: true },
+      _max: { clickedAt: true },
+      orderBy: { _max: { clickedAt: 'desc' } },
+      take: 50,
+    }),
+  ]);
+  const enrollments = await db.enrollment.findMany({
+    where: { id: { in: recent.map((r) => r.enrollmentId) } },
+    select: {
+      id: true,
+      leadId: true,
+      lead: { select: { name: true, profileName: true, phoneE164: true } },
+      batch: { select: { name: true, course: { select: { name: true } } } },
+    },
+  });
+  const byId = new Map(enrollments.map((e) => [e.id, e]));
+  return {
+    byHour: clicksByHour(clicks),
+    people: recent.flatMap((r) => {
+      const e = byId.get(r.enrollmentId);
+      if (!e || !r._max.clickedAt) return [];
+      return [
+        {
+          enrollmentId: e.id,
+          leadId: e.leadId,
+          name: e.lead.name ?? e.lead.profileName ?? 'No name yet',
+          phone: e.lead.phoneE164,
+          batch: `${e.batch.course.name} – ${e.batch.name}`,
+          clicks: r._count._all,
+          lastClickAt: r._max.clickedAt,
+        },
+      ];
+    }),
+  };
+}
+export type ClickerRow = Awaited<ReturnType<typeof getClassLinkClicks>>['people'][number];
 
 const NO_COURSE = 'none';
 

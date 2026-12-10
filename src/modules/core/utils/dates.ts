@@ -1,5 +1,5 @@
 // IST helpers and trial date maths. Pure: callers pass "now" (server code gets it from @/lib/clock).
-import { formatInTimeZone } from 'date-fns-tz';
+import { formatInTimeZone, fromZonedTime } from 'date-fns-tz';
 import { APP_TIMEZONE } from '../constants';
 
 const DAY = 86_400_000;
@@ -48,6 +48,11 @@ export function istHour(now: Date): number {
   return Number(formatInTimeZone(now, APP_TIMEZONE, 'H'));
 }
 
+/** The instant it is `hhmm` ("19:00") IST on `day` (a UTC-midnight date): a class's start or end. */
+export function istTime(day: Date, hhmm: string): Date {
+  return fromZonedTime(`${day.toISOString().slice(0, 10)}T${hhmm}:00`, APP_TIMEZONE);
+}
+
 /** Date-only arithmetic on UTC-midnight dates. */
 export function addDays(date: Date, days: number): Date {
   return new Date(date.getTime() + days * DAY);
@@ -76,6 +81,11 @@ export function formatDays(days: number[]): string {
     return `${WEEKDAYS[sorted[0] - 1]}–${WEEKDAYS[sorted[sorted.length - 1] - 1]}`;
   }
   return sorted.map((d) => WEEKDAYS[d - 1]).join(', ');
+}
+
+/** Hour of the day 0–23 → "12 AM", "7 PM": chart axes. */
+export function formatHour(hour: number): string {
+  return `${((hour + 11) % 12) + 1} ${hour < 12 ? 'AM' : 'PM'}`;
 }
 
 /** "19:00" → "7:00 PM". */

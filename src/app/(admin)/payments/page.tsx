@@ -1,5 +1,5 @@
 import { CAN_ACT, requireUser } from '@/modules/auth';
-import { PageHeader } from '@/modules/core/components';
+import { ExportButton, PageHeader } from '@/modules/core/components';
 import { flatParams } from '@/modules/core/utils';
 import {
   listPayableEnrollments,
@@ -27,10 +27,13 @@ export default async function PaymentsPage({ searchParams }: PageProps<'/payment
         description="Razorpay links and manual payments"
         actions={
           canAct && (
-            <ManualPaymentDialog
-              enrollments={payable}
-              recordPayment={recordManualPaymentAndRunJobs}
-            />
+            <>
+              <ExportButton href="/api/admin/export/payments" />
+              <ManualPaymentDialog
+                enrollments={payable}
+                recordPayment={recordManualPaymentAndRunJobs}
+              />
+            </>
           )
         }
       />

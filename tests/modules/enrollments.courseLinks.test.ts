@@ -144,4 +144,13 @@ describe.skipIf(!hasTestDb)('runCourseLinks', () => {
     await setIstHour(8);
     expect((await runCourseLinks()).courseLinks).toBe(2); // day 1 and day 2 leads
   });
+
+  it('stops once the batch has ended: its video links would no longer open', async () => {
+    await enrolled(1, 'PAID');
+    await db.batch.update({
+      where: { id: ids.batch.id },
+      data: { endDate: addDays(istDate(new Date()), -1) },
+    });
+    expect((await runCourseLinks()).courseLinks).toBe(0);
+  });
 });

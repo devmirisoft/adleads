@@ -3,6 +3,7 @@ import { now } from '@/lib/clock';
 import { db } from '@/lib/db';
 import { istDate, istHour } from '@/modules/core/utils';
 import { enqueue } from '@/modules/jobs';
+import { trackedVideoLink } from './classLink';
 import { firstName } from './sendTrialLink';
 
 const DAY = 86_400_000;
@@ -37,7 +38,8 @@ export async function sendCourseLinks(): Promise<{ queued: number; finishedTrial
     where: {
       status: { in: ['TRIAL', 'PAID'] },
       lead: { optedOutAt: null },
-      batch: { course: { links: { isEmpty: false } } },
+      // Video links stop opening once the batch has ended (videoAccess), so stop sending them too.
+      batch: { endDate: { gte: today }, course: { links: { isEmpty: false } } },
     },
     include: { lead: true, batch: { include: { course: true } } },
   });
@@ -60,7 +62,12 @@ export async function sendCourseLinks(): Promise<{ queued: number; finishedTrial
         {
           leadId: e.leadId,
           template: 'course_link',
-          vars: { name: firstName(e.lead), course, number: String(k + 1), link: links[k] },
+          vars: {
+            name: firstName(e.lead),
+            course,
+            number: String(k + 1),
+            link: trackedVideoLink(e.id, k + 1, links[k]),
+          },
         },
         { tx },
       );

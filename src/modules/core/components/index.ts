@@ -27,12 +27,14 @@ export { toast } from 'sonner';
 
 // App components
 export { AdminShell } from './AdminShell';
+export { BarMeter } from './BarMeter';
 export type { ShellUser } from './Sidebar';
 export { ConfirmDialog } from './ConfirmDialog';
 export { CopyButton } from './CopyButton';
 export { DataTable, type DataTableCard, type DataTableColumn } from './DataTable';
 export { DateTime } from './DateTime';
 export { EmptyState } from './EmptyState';
+export { ExportButton } from './ExportButton';
 export { FilterBar, FilterDateRange, FilterSelect, FilterTabs, FilterToggle } from './FilterBar';
 export { FormActions } from './FormActions';
 export { FormField } from './FormField';

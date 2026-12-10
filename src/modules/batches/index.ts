@@ -2,6 +2,7 @@
 export { BatchError, closeBatch, createBatch, updateBatch } from './services/batches';
 export { createCourse, deleteCourse, updateCourse } from './services/courses';
 export {
+  exportBatches,
   getBatch,
   listAllBatches,
   listBatches,

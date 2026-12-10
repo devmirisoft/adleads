@@ -2,6 +2,7 @@ import 'server-only';
 import { Prisma } from '@/generated/prisma/client';
 import { db } from '@/lib/db';
 import type { Paginated } from '@/modules/core/types';
+import { formatPhone } from '@/modules/core/utils';
 import { LEAD_STAGES } from '../constants/statuses';
 import type { LeadFilters } from '../types';
 import { ageRange } from '../utils';
@@ -37,13 +38,9 @@ export async function listLeads(f: LeadFilters): Promise<Paginated<LeadListItem>
   return { items, total, page: f.page, pageSize: f.pageSize };
 }
 
-const csvCell = (v: unknown) => {
-  const s = v == null ? '' : v instanceof Date ? v.toISOString() : String(v);
-  return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-};
-
+/** CSV rows (header first) for every lead matching the filters. */
 // ponytail: export capped at 10k rows in memory; stream it if lists ever get bigger.
-export async function exportLeadsCsv(f: LeadFilters): Promise<string> {
+export async function exportLeads(f: LeadFilters): Promise<unknown[][]> {
   const leads = await db.lead.findMany({
     where: leadWhere(f),
     include: listInclude,
@@ -61,11 +58,11 @@ export async function exportLeadsCsv(f: LeadFilters): Promise<string> {
     'Needs human',
     'Assigned to',
     'Called',
-    'Created (UTC)',
+    'Created (IST)',
   ];
   const rows = leads.map((l) => [
     l.name ?? l.profileName,
-    l.phoneE164,
+    formatPhone(l.phoneE164),
     l.status,
     l.course?.name,
     l.enrollments[0]?.batch.name,
@@ -76,7 +73,7 @@ export async function exportLeadsCsv(f: LeadFilters): Promise<string> {
     l.calledAt ? 'yes' : 'no',
     l.createdAt,
   ]);
-  return [header, ...rows].map((r) => r.map(csvCell).join(',')).join('\n');
+  return [header, ...rows];
 }
 
 function leadWhere(f: LeadFilters): Prisma.LeadWhereInput {
