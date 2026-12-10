@@ -5,19 +5,12 @@ import { useSearchParams } from 'next/navigation';
 import { Controller, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import {
-  CalendarDays,
-  Download,
-  IndianRupee,
-  Loader2,
-  MoreHorizontal,
-  Plus,
-  Users,
-} from 'lucide-react';
+import { CalendarDays, IndianRupee, Loader2, MoreHorizontal, Plus, Users } from 'lucide-react';
 import {
   Avatar,
   AvatarFallback,
   Badge,
+  BarMeter,
   Button,
   Calendar,
   Checkbox,
@@ -37,6 +30,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
   EmptyState,
+  ExportButton,
   FilterBar,
   FilterDateRange,
   FilterSelect,
@@ -86,7 +80,7 @@ import {
   TooltipTrigger,
   type Status,
 } from '@/modules/core/components';
-import { formatDateTime } from '@/modules/core/utils';
+import { formatDateTime, formatHour } from '@/modules/core/utils';
 
 const TOKENS = [
   ['background', 'bg-background'],
@@ -215,6 +209,26 @@ function Components() {
           ]}
           emptyState={<EmptyState icon={Users} title="No data" />}
         />
+      </SectionCard>
+
+      <SectionCard
+        title="BarMeter"
+        description="A value out of the set's largest, for comparing table rows. The number goes beside it."
+      >
+        <ul className="flex flex-col gap-2 text-sm">
+          {[
+            [7, 6],
+            [19, 14],
+            [20, 8],
+            [3, 0],
+          ].map(([h, n]) => (
+            <li key={h} className="flex items-center gap-3">
+              <span className="w-12">{formatHour(h)}</span>
+              <BarMeter value={n} max={14} />
+              <span className="tabular-nums">{n}</span>
+            </li>
+          ))}
+        </ul>
       </SectionCard>
 
       <div className="grid gap-6 lg:grid-cols-2">
@@ -557,10 +571,7 @@ function SampleListPage() {
             <Button variant="outline" onClick={() => setLoading((l) => !l)}>
               {loading ? 'Show rows' : 'Show loading'}
             </Button>
-            <Button>
-              <Download className="size-4" aria-hidden />
-              Export CSV
-            </Button>
+            <ExportButton href="/api/admin/export/leads" />
           </>
         }
       />

@@ -1,14 +1,8 @@
 import { CAN_ACT, requireUser } from '@/modules/auth';
 import { listAllBatches, listCourses } from '@/modules/batches';
-import { PageHeader } from '@/modules/core/components';
+import { ExportButton, PageHeader } from '@/modules/core/components';
 import { flatParams } from '@/modules/core/utils';
-import {
-  LeadExportButton,
-  LeadFilterBar,
-  leadFiltersSchema,
-  LeadsTable,
-  listLeads,
-} from '@/modules/leads';
+import { LeadFilterBar, leadFiltersSchema, LeadsTable, listLeads } from '@/modules/leads';
 import { listStaff } from '@/modules/settings';
 
 export default async function LeadsPage({ searchParams }: PageProps<'/leads'>) {
@@ -27,7 +21,7 @@ export default async function LeadsPage({ searchParams }: PageProps<'/leads'>) {
       <PageHeader
         title="Leads"
         description="Everyone who messaged us on WhatsApp"
-        actions={canAct && <LeadExportButton />}
+        actions={canAct && <ExportButton href="/api/admin/export/leads" />}
       />
       <LeadFilterBar courses={courses} batches={batches} />
       <LeadsTable

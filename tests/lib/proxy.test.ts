@@ -65,6 +65,7 @@ describe('proxy matcher', () => {
     '/api/webhooks/whatsapp',
     '/api/auth/session',
     '/api/cron/jobs',
+    '/j/3f1c2a9e-7b4d-4c8e-9f0a-1b2c3d4e5f60',
     '/robots.txt',
     '/hero.jpg',
     '/_next/static/chunk.js',
@@ -82,6 +83,7 @@ describe('proxy matcher', () => {
     '/contacts',
     '/terms-old',
     '/privacy/x',
+    '/jobs',
   ])('guards %s', (path) => {
     expect(runsOn(path)).toBe(true);
   });

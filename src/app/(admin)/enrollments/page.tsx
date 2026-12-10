@@ -1,7 +1,7 @@
 import { paymentLinksAreFake } from '@/lib/config';
 import { CAN_ACT, requireUser } from '@/modules/auth';
 import { listAllBatches } from '@/modules/batches';
-import { PageHeader } from '@/modules/core/components';
+import { ExportButton, PageHeader } from '@/modules/core/components';
 import { flatParams } from '@/modules/core/utils';
 import {
   EnrollmentFilterBar,
@@ -15,6 +15,7 @@ import { requestPaymentAction } from '@/modules/payments';
 
 export default async function EnrollmentsPage({ searchParams }: PageProps<'/enrollments'>) {
   const user = await requireUser();
+  const canAct = CAN_ACT.includes(user.role);
   const filters = enrollmentFiltersSchema.parse(flatParams(await searchParams));
   const [result, allBatches, openBatches, today] = await Promise.all([
     listEnrollments(filters),
@@ -25,7 +26,11 @@ export default async function EnrollmentsPage({ searchParams }: PageProps<'/enro
 
   return (
     <>
-      <PageHeader title="Enrollments" description="Trials and paid students, by batch" />
+      <PageHeader
+        title="Enrollments"
+        description="Trials and paid students, by batch"
+        actions={canAct && <ExportButton href="/api/admin/export/enrollments" />}
+      />
       <EnrollmentFilterBar batches={allBatches} />
       <EnrollmentTable
         data={result.items}
@@ -34,7 +39,7 @@ export default async function EnrollmentsPage({ searchParams }: PageProps<'/enro
         pageSize={result.pageSize}
         today={today}
         batches={openBatches}
-        canAct={CAN_ACT.includes(user.role)}
+        canAct={canAct}
         requestPayment={paymentLinksAreFake() ? undefined : requestPaymentAction}
       />
     </>

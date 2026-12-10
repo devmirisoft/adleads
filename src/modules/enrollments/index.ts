@@ -9,6 +9,13 @@ export {
   trialLinkAvailable,
 } from './services/sendTrialLink';
 export { cancel } from './services/cancel';
+export {
+  CLASS_BUFFER_MINUTES,
+  openClassLink,
+  openCourseVideo,
+  type LinkAccess,
+  type Tap,
+} from './services/classLink';
 export { linkIndexForDay, sendCourseLinks } from './services/courseLinks';
 export { expire } from './services/expire';
 export { extendTrial, queueEnrollmentConfirmed, sendClassReminders } from './services/trial';
@@ -16,6 +23,7 @@ export { leaveWaitlist, offerSeat, runWaitlistOffers } from './services/waitlist
 export {
   bookableBatches,
   currentOffer,
+  exportEnrollments,
   listableCourses,
   listEnrollments,
   listOpenBatches,

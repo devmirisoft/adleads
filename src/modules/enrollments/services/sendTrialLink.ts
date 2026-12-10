@@ -7,6 +7,7 @@ import { formatDate, formatDays, formatTime } from '@/modules/core/utils';
 import { enqueue } from '@/modules/jobs';
 import { OutsideWindowError, sendTemplate, sendText } from '@/modules/messaging';
 import { getMessage } from '@/modules/settings';
+import { trackedLink } from './classLink';
 
 export const firstName = (lead: { name: string | null; profileName: string | null }) =>
   (lead.name ?? lead.profileName ?? 'there').split(' ')[0];
@@ -65,14 +66,15 @@ export async function sendTrialLink(enrollmentId: string, { once = false } = {})
   if (once && e.linkSentAt) return;
 
   const onTrial = e.status === 'TRIAL';
-  const link = onTrial ? e.batch.trialLink : e.batch.paidLink;
+  const batchLink = onTrial ? e.batch.trialLink : e.batch.paidLink;
   // Staff see this on "Resend class link"; as a job it retries, then flags the lead for staff.
-  if (!link) {
+  if (!batchLink) {
     throw new Error(
       `${e.batch.name} has no ${onTrial ? 'trial' : 'paid'} link yet, so nothing was sent. Add it on the batch page, then use "Resend class link".`,
     );
   }
 
+  const link = trackedLink(e.id, batchLink);
   const vars = { name: firstName(e.lead), batch: e.batch.name, when: classTime(e.batch), link };
   const text = onTrial
     ? await getMessage('msg_trial_link', {
@@ -136,11 +138,14 @@ export async function queueNewLink(batchId: string, kind: LinkKind): Promise<num
 /**
  * Job `sendMessage` from queueNewLink. Reads everything fresh: by now the enrollment may have paid
  * or expired, or already hold this link, so a re-run or a second confirm doesn't message twice.
+ * A lead holding their tracked link has nothing new to get: it already forwards to the new link.
  */
 export async function sendNewLink(enrollmentId: string, kind: LinkKind) {
   const e = await load(enrollmentId);
-  const link = kind === 'trial' ? e.batch.trialLink : e.batch.paidLink;
-  if (e.status !== STAGE[kind] || !link || e.zoomJoinUrl === link) return;
+  const batchLink = kind === 'trial' ? e.batch.trialLink : e.batch.paidLink;
+  if (e.status !== STAGE[kind] || !batchLink) return;
+  const link = trackedLink(e.id, batchLink);
+  if (e.zoomJoinUrl === link) return;
   await deliverLink(
     e,
     link,

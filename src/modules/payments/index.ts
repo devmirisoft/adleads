@@ -9,9 +9,11 @@ export {
 export { handleRazorpayEvent } from './services/handleRazorpayEvent';
 export { refundPayment } from './services/refund';
 export {
+  exportPayments,
   getPaymentByLinkId,
   listPayableEnrollments,
   listPayments,
+  openPaymentUrl,
   type PayableEnrollment,
   type PaymentListItem,
 } from './services/queries';

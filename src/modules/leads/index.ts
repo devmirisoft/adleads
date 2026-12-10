@@ -3,7 +3,7 @@ export { transition, IllegalTransitionError, type Actor } from './services/trans
 export { upsertLead, type InboundSender } from './services/upsertLead';
 export {
   countInbox,
-  exportLeadsCsv,
+  exportLeads,
   findLeadIdByPhone,
   getLeadDetail,
   listInbox,
@@ -24,7 +24,6 @@ export {
 } from './constants/statuses';
 export { leadFiltersSchema, type LeadFilters } from './types';
 export { InboxTable } from './components/InboxTable';
-export { LeadExportButton } from './components/LeadExportButton';
 export { LeadFilters as LeadFilterBar } from './components/LeadFilters';
 export { LeadsTable } from './components/LeadsTable';
 export { leadName } from './utils';

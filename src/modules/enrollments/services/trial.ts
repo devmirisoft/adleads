@@ -3,6 +3,7 @@ import { now } from '@/lib/clock';
 import { db, type Tx } from '@/lib/db';
 import { addDays, formatDate, formatTime, istDate, isoWeekday } from '@/modules/core/utils';
 import { enqueue } from '@/modules/jobs';
+import { trackedLink } from './classLink';
 import { firstName } from './sendTrialLink';
 
 /** Use inside markPaid's transaction: `enrollment_confirmed` commits with the payment, so it can't be lost. */
@@ -14,10 +15,14 @@ export function queueEnrollmentConfirmed(
     lead: { name: string | null; profileName: string | null };
     batch: { name: string };
   },
-  joinUrl: string,
+  paidLink: string,
   sentBy: string,
 ) {
-  const vars = { name: firstName(e.lead), batch: e.batch.name, joinUrl };
+  const vars = {
+    name: firstName(e.lead),
+    batch: e.batch.name,
+    joinUrl: trackedLink(e.id, paidLink),
+  };
   return enqueue(
     'sendMessage',
     { leadId: e.leadId, enrollmentId: e.id, template: 'enrollment_confirmed', vars, sentBy },
