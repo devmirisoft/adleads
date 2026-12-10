@@ -207,24 +207,30 @@ async function seedQuestions() {
       prompt: "To get started, what's your full name?",
       inputType: 'TEXT',
       optionsSource: 'STATIC',
-      validationRegex: '^[\\p{L}\\p{M} ]{2,60}$',
     },
     {
       step: 2,
+      key: 'age',
+      prompt: 'How old are you?',
+      inputType: 'TEXT',
+      optionsSource: 'STATIC',
+    },
+    {
+      step: 3,
       key: 'course',
       prompt: 'Which course are you interested in?',
       inputType: 'LIST',
       optionsSource: 'COURSES',
     },
     {
-      step: 3,
+      step: 4,
       key: 'batch',
       prompt: 'Pick a batch that suits you. All times are in IST.',
       inputType: 'LIST',
       optionsSource: 'BATCHES',
     },
     {
-      step: 4,
+      step: 5,
       key: 'confirm',
       prompt: 'Please check your details and tap Confirm to book your free trial.',
       inputType: 'BUTTONS',
@@ -285,13 +291,13 @@ const LEADS: LeadSpec[] = [
   { name: 'Aarav', status: 'NEW', daysAgo: 0, ad: 'engReel' },
   { name: 'Meera', status: 'NEW', daysAgo: 0 },
   { name: 'Sunita Rao', status: 'NEW', daysAgo: 1, source: 'MANUAL', assigned: true },
-  { name: 'Rohan Verma', status: 'ASKING', daysAgo: 0, ad: 'engReel', step: 2 },
+  { name: 'Rohan Verma', status: 'ASKING', daysAgo: 0, ad: 'engReel', step: 3 },
   {
     name: 'Sneha Iyer',
     status: 'ASKING',
     daysAgo: 1,
     ad: 'pyVideo',
-    step: 3,
+    step: 4,
     course: 'python',
     needsHuman: true,
   },
@@ -300,7 +306,7 @@ const LEADS: LeadSpec[] = [
     status: 'ASKING',
     daysAgo: 0,
     ad: 'engCarousel',
-    step: 4,
+    step: 5,
     batch: 'engMorning',
   },
   { name: 'Pooja Nair', status: 'DROPPED', daysAgo: 4, ad: 'engReel', step: 2 },
@@ -309,7 +315,7 @@ const LEADS: LeadSpec[] = [
     status: 'DROPPED',
     daysAgo: 6,
     source: 'LEAD_FORM',
-    step: 3,
+    step: 4,
     course: 'english',
   },
   { name: 'Kavya Reddy', status: 'QUALIFIED', daysAgo: 0, ad: 'engCarousel', batch: 'engMorning' },
@@ -435,8 +441,9 @@ async function seedLeads(salesId: string) {
     const course = courseKey && COURSES[courseKey];
     const batch = batchKey && BATCHES[batchKey];
     const firstName = spec.name.split(' ')[0];
-    // "step" = question they're stuck on; past QUALIFIED they answered all 4.
-    const answered = spec.step ? spec.step - 1 : spec.status === 'NEW' ? 0 : 4;
+    // "step" = question they're stuck on; past QUALIFIED they answered all 5.
+    const answered = spec.step ? spec.step - 1 : spec.status === 'NEW' ? 0 : 5;
+    const age = String(19 + ((i * 7) % 35));
 
     const messages: Prisma.MessageCreateWithoutLeadInput[] = [];
     let n = 0;
@@ -469,11 +476,12 @@ async function seedLeads(salesId: string) {
       });
     }
     if (answered >= 1) msg('IN', { text: spec.name });
-    if (answered >= 2)
-      msg('IN', { text: course!.name, replyId: course!.id }, { type: 'INTERACTIVE' });
+    if (answered >= 2) msg('IN', { text: age });
     if (answered >= 3)
+      msg('IN', { text: course!.name, replyId: course!.id }, { type: 'INTERACTIVE' });
+    if (answered >= 4)
       msg('IN', { text: batch!.name, replyId: batch!.id }, { type: 'INTERACTIVE' });
-    if (answered >= 4) msg('IN', { text: 'Confirm', replyId: 'confirm' }, { type: 'INTERACTIVE' });
+    if (answered >= 5) msg('IN', { text: 'Confirm', replyId: 'confirm' }, { type: 'INTERACTIVE' });
     if (spec.needsHuman) msg('IN', { text: 'Can I talk to someone about the timings?' });
     if (spec.status === 'OPTED_OUT') msg('IN', { text: 'STOP' });
     if (spec.status === 'WAITLISTED') {
@@ -486,9 +494,10 @@ async function seedLeads(salesId: string) {
     const answer = (questionKey: string, answerValue: string, answerLabel: string) =>
       answers.push({ questionKey, answerValue, answerLabel, answeredAt: at() });
     if (answered >= 1) answer('name', spec.name, spec.name);
-    if (answered >= 2) answer('course', course!.id, course!.name);
-    if (answered >= 3) answer('batch', batch!.id, batch!.name);
-    if (answered >= 4) answer('confirm', 'confirm', 'Confirm');
+    if (answered >= 2) answer('age', age, age);
+    if (answered >= 3) answer('course', course!.id, course!.name);
+    if (answered >= 4) answer('batch', batch!.id, batch!.name);
+    if (answered >= 5) answer('confirm', 'confirm', 'Confirm');
 
     const enrollments: Prisma.EnrollmentCreateWithoutLeadInput[] = [];
     const method = spec.paidBy ?? 'RAZORPAY';

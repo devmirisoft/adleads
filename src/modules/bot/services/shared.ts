@@ -20,6 +20,15 @@ export const sendOptions = (ctx: StepContext, opts: AskOptions = {}) => ({
   retryStep: opts.retry ? ctx.question.step : undefined,
 });
 
+/** Asks a free-text question: just the prompt. */
+export async function askText(ctx: StepContext, opts?: AskOptions) {
+  await sendText(
+    ctx.lead.id,
+    withPrefix(ctx.question.prompt, opts?.prefix),
+    sendOptions(ctx, opts),
+  );
+}
+
 export async function saveAnswer(
   leadId: string,
   questionKey: string,

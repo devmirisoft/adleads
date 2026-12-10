@@ -15,7 +15,7 @@ const DEFAULT_BUTTONS = [
 const YES = ['confirm', 'yes', 'y', 'ok', 'okay', 'sure', 'book', 'done', 'haan', 'ha'];
 const CHANGE = ['change', 'no', 'edit'];
 
-/** Step 4: summary + Confirm / Change. Confirm → engine books the seat; Change → back to course. */
+/** Step 5: summary + Confirm / Change. Confirm → engine books the seat; Change → back to course. */
 export const confirmStep: BotStep = {
   key: 'confirm',
   async ask(ctx, opts) {
@@ -28,8 +28,10 @@ export const confirmStep: BotStep = {
       isUuid(batchId) ? db.batch.findUnique({ where: { id: batchId } }) : null,
     ]);
     const trialDays = course?.trialDays ?? (await getSetting('default_trial_days'));
+    const age = idOf('age');
     const summary = [
       `Name: ${ctx.lead.name ?? '—'}`,
+      age && `Age: ${age}`,
       course &&
         `Course: ${course.name} — ${formatMoney(course.feePaise)} after a ${trialDays}-day free trial`,
       batch &&

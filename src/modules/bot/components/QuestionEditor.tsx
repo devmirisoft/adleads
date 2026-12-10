@@ -25,7 +25,7 @@ const SOURCE_HINT = {
   COURSES: 'Options: the active courses (edit them on the Courses tab).',
   BATCHES: 'Options: the open batches of the course they picked.',
 } as const;
-const CONFIRM_HINT = 'Their name, course and batch are listed above this message.';
+const CONFIRM_HINT = 'Their name, age, course and batch are listed above this message.';
 
 /** One bot question: prompt, static option labels, on/off, and the list it sends (`preview`). */
 export function QuestionEditor({

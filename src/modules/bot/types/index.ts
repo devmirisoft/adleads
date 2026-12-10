@@ -2,7 +2,7 @@ import { z } from 'zod';
 import type { Lead, Question, QuestionOption } from '@/generated/prisma/client';
 import type { InboundMessage } from '@/modules/messaging';
 
-export type StepKey = 'name' | 'course' | 'batch' | 'confirm';
+export type StepKey = 'name' | 'age' | 'course' | 'batch' | 'confirm';
 
 export type StepResult =
   | { result: 'next' }

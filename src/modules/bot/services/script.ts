@@ -19,9 +19,9 @@ export async function updateQuestion(id: string, input: QuestionUpdate) {
     where: { id },
     include: { options: true },
   });
-  if (!q.isActive && current.key !== 'confirm') {
+  if (!q.isActive && !['age', 'confirm'].includes(current.key)) {
     throw new Error(
-      'Name, course and batch are needed to book a trial — only the confirm step can be switched off.',
+      'Name, course and batch are needed to book a trial — only the age and confirm steps can be switched off.',
     );
   }
   const labels = q.options.map((o) => o.label.toLowerCase());
