@@ -234,7 +234,7 @@ model LeadEvent {
 model Question {
   id              String        @id @default(uuid()) @db.Uuid
   step            Int           @unique
-  /// "name" | "course" | "batch" | "confirm"
+  /// "name" | "age" | "course" | "batch" | "confirm"
   key             String
   prompt          String
   inputType       QuestionInput @map("input_type")

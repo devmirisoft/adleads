@@ -18,7 +18,7 @@ export const courseList = (courses: Course[]) => ({
   })),
 });
 
-/** Step 2: list of active courses with an open batch that isn't over. */
+/** Step 3: list of active courses with an open batch that isn't over. */
 export const courseStep: BotStep = {
   key: 'course',
   async ask(ctx, opts) {

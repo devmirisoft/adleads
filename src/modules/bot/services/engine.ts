@@ -25,6 +25,7 @@ import { getMessage } from '@/modules/settings';
 import type { AskOptions, BotStep, StepContext, StepKey } from '../types';
 import { replyOf } from '../utils';
 import { CHANGE_HINT, handOver, isUuid } from './shared';
+import { ageStep } from './steps/age';
 import { batchStep } from './steps/batch';
 import { confirmStep } from './steps/confirm';
 import { courseStep } from './steps/course';
@@ -32,6 +33,7 @@ import { nameStep } from './steps/name';
 
 const STEPS: Record<StepKey, BotStep> = {
   name: nameStep,
+  age: ageStep,
   course: courseStep,
   batch: batchStep,
   confirm: confirmStep,

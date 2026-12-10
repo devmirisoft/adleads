@@ -404,3 +404,56 @@ describe.skipIf(!hasTestDb)('bot engine', () => {
     });
   });
 });
+
+describe.skipIf(!hasTestDb)('bot age question', () => {
+  beforeEach(async () => {
+    await resetDb();
+    await seedBasics({ age: true });
+  });
+  const age = async () =>
+    (await db.answer.findFirst({ where: { lead: { phoneE164: PHONE }, questionKey: 'age' } }))
+      ?.answerValue;
+
+  it('name and age in two messages', async () => {
+    await deliver(fixture('text_with_referral'));
+    await say({ kind: 'text', text: 'Name Jasveer kaur' });
+    expect((await lead()).name).toBe('Jasveer kaur');
+    expect((await lastOut()).text).toBe('How old are you?');
+
+    await say({ kind: 'text', text: 'Age42' });
+    expect(await age()).toBe('42');
+    expect((await lastOut()).button).toBe('Choose course');
+  });
+
+  it('name and age in one message: the age question is skipped and shown at confirm', async () => {
+    await deliver(fixture('text_with_referral'));
+    await say({ kind: 'text', text: 'Heena ...age 29' });
+    expect((await lead()).name).toBe('Heena');
+    expect(await age()).toBe('29');
+    expect((await lastOut()).button).toBe('Choose course');
+
+    await say({ kind: 'text', text: '1' });
+    await say({ kind: 'text', text: '1' });
+    expect((await lastOut()).text).toContain('Name: Heena\nAge: 29\n');
+  });
+
+  it('age before name: kept, then the name, and the age is not asked again', async () => {
+    await deliver(fixture('text_with_referral'));
+    await say({ kind: 'text', text: 'Age 42' });
+    expect(await age()).toBe('42');
+    expect((await lastOut()).text).toMatch(/^Thanks! Now please send your full name\./);
+
+    await say({ kind: 'text', text: 'Jasveer Kaur' });
+    expect((await lastOut()).button).toBe('Choose course');
+  });
+
+  it('an answer without a usable age is asked again', async () => {
+    await deliver(fixture('text_with_referral'));
+    await say({ kind: 'text', text: 'Jasveer Kaur' });
+    await say({ kind: 'text', text: 'forty two' });
+    expect((await lastOut()).text).toBe(
+      'Please reply with your age as a number, like 32.\n\nHow old are you?',
+    );
+    expect(await age()).toBeUndefined();
+  });
+});

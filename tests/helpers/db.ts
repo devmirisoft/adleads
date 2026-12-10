@@ -39,11 +39,12 @@ export const PAID_LINK = 'https://zoom.example/j/paid';
 let n = 0;
 const uniquePhone = () => `+9197${String(++n).padStart(8, '0')}`;
 
-/** One course, one batch (with links, unless `links: false`), the 4 bot questions and default settings. */
+/** One course, one batch (with links, unless `links: false`), the 4 bot questions (5 with `age`) and default settings. */
 export async function seedBasics({
   trialDays = 3,
   links = true,
-}: { trialDays?: number; links?: boolean } = {}) {
+  age = false,
+}: { trialDays?: number; links?: boolean; age?: boolean } = {}) {
   const course = await db.course.create({
     data: {
       name: 'Spoken English',
@@ -74,10 +75,12 @@ export async function seedBasics({
     inputType: 'TEXT' | 'LIST' | 'BUTTONS',
     optionsSource: 'STATIC' | 'COURSES' | 'BATCHES',
   ) => db.question.create({ data: { step, key, prompt, inputType, optionsSource } });
+  const s = age ? 1 : 0;
   await q(1, 'name', "What's your full name?", 'TEXT', 'STATIC');
-  await q(2, 'course', 'Which course?', 'LIST', 'COURSES');
-  await q(3, 'batch', 'Pick a batch.', 'LIST', 'BATCHES');
-  const confirm = await q(4, 'confirm', 'Tap Confirm to book.', 'BUTTONS', 'STATIC');
+  if (age) await q(2, 'age', 'How old are you?', 'TEXT', 'STATIC');
+  await q(2 + s, 'course', 'Which course?', 'LIST', 'COURSES');
+  await q(3 + s, 'batch', 'Pick a batch.', 'LIST', 'BATCHES');
+  const confirm = await q(4 + s, 'confirm', 'Tap Confirm to book.', 'BUTTONS', 'STATIC');
   await db.questionOption.createMany({
     data: [
       { questionId: confirm.id, value: 'confirm', label: 'Confirm', sortOrder: 1 },

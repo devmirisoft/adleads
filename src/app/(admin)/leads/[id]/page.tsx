@@ -46,6 +46,7 @@ export const maxDuration = 60;
 const UUID = /^[0-9a-f-]{36}$/i;
 const ANSWER_LABEL: Record<string, string> = {
   name: 'Name',
+  age: 'Age',
   course: 'Course',
   batch: 'Batch',
   confirm: 'Confirmed',

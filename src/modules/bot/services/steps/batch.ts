@@ -20,7 +20,7 @@ export const batchList = (batches: Batch[]) => ({
   })),
 });
 
-/** Step 3: list of the chosen course's open batches. None (all closed or ended since) → waitlist. */
+/** Step 4: list of the chosen course's open batches. None (all closed or ended since) → waitlist. */
 export const batchStep: BotStep = {
   key: 'batch',
   async ask(ctx, opts) {
