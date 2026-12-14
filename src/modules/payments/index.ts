@@ -14,6 +14,7 @@ export {
   listPayableEnrollments,
   listPayments,
   openPaymentUrl,
+  payableEnrollmentsForLeads,
   type PayableEnrollment,
   type PaymentListItem,
 } from './services/queries';

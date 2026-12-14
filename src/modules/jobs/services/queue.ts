@@ -11,3 +11,8 @@ export async function enqueue(
 ) {
   return tx.job.create({ data: { type, payload, ...(runAt && { runAt }) } });
 }
+
+/** Queue one job per payload in a single insert (bulk actions: one row each, so each retries alone). */
+export async function enqueueMany(type: JobType, payloads: Prisma.InputJsonObject[]) {
+  return db.job.createMany({ data: payloads.map((payload) => ({ type, payload })) });
+}

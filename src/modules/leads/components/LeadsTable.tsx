@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { MessageCircle, MoreHorizontal, PhoneCall, Users } from 'lucide-react';
 import {
   Button,
+  ConfirmDialog,
   DataTable,
   DateTime,
   DropdownMenu,
@@ -23,6 +24,7 @@ import {
   toast,
   type DataTableColumn,
 } from '@/modules/core/components';
+import type { ApiResult } from '@/modules/core/types';
 import { SOURCE_LABEL } from '../constants/statuses';
 import { leadName } from '../utils';
 import type { LeadListItem } from '../services/queries';
@@ -38,7 +40,11 @@ type Props = {
   /** SALES/ADMIN: bulk assign + row actions. VIEWER: read-only. */
   canAct: boolean;
   currentUserId: string;
+  /** Bulk payment links, passed in by the page (leads can't import payments). Omit to hide. */
+  sendPaymentLinks?: (leadIds: string[]) => Promise<ApiResult<{ queued: number; skipped: number }>>;
 };
+
+const plural = (n: number, noun: string) => `${n} ${noun}${n === 1 ? '' : 's'}`;
 
 const preview = (body: unknown) =>
   body && typeof body === 'object' && 'text' in body ? String(body.text ?? '') : '';
@@ -167,7 +173,16 @@ function RowActions({ lead, canAct, me }: { lead: LeadListItem; canAct: boolean;
 
 const UNASSIGN = '__none';
 
-export function LeadsTable({ data, total, page, pageSize, staff, canAct, currentUserId }: Props) {
+export function LeadsTable({
+  data,
+  total,
+  page,
+  pageSize,
+  staff,
+  canAct,
+  currentUserId,
+  sendPaymentLinks,
+}: Props) {
   const [selected, setSelected] = useState<string[]>([]);
   const [assignee, setAssignee] = useState('');
   const [pending, start] = useTransition();
@@ -178,6 +193,23 @@ export function LeadsTable({ data, total, page, pageSize, staff, canAct, current
       const res = await assignLeads(selected, assignee === UNASSIGN ? null : assignee);
       if (!res.ok) return void toast.error(res.error);
       toast.success(`${res.data} lead${res.data === 1 ? '' : 's'} updated`);
+      setSelected([]);
+    });
+
+  const sendLinks =
+    sendPaymentLinks &&
+    (async () => {
+      const res = await sendPaymentLinks(selected);
+      if (!res.ok) return void toast.error(res.error);
+      const { queued, skipped } = res.data;
+      if (!queued) {
+        return void toast.error(
+          'None of these leads has a trial to pay for, so no payment links were sent.',
+        );
+      }
+      toast.success(
+        `Sending ${plural(queued, 'payment link')}${skipped ? `. Skipped ${plural(skipped, 'lead')} with no trial to pay for.` : ''}`,
+      );
       setSelected([]);
     });
 
@@ -202,6 +234,15 @@ export function LeadsTable({ data, total, page, pageSize, staff, canAct, current
           <Button disabled={!assignee || pending} onClick={assign}>
             Assign
           </Button>
+          {sendLinks && (
+            <ConfirmDialog
+              title={`Send payment links to ${plural(selected.length, 'selected lead')}?`}
+              description="Each lead on a trial, or whose trial has expired, gets their payment link on WhatsApp. Leads with no trial, who already paid, or who opted out are skipped."
+              confirmLabel="Send payment links"
+              onConfirm={sendLinks}
+              trigger={<Button variant="outline">Send payment links</Button>}
+            />
+          )}
           <Button variant="outline" onClick={() => setSelected([])}>
             Clear selection
           </Button>

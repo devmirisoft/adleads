@@ -1,4 +1,9 @@
-export const JOB_TYPES = ['processWebhook', 'sendMessage', 'sendTrialLink'] as const;
+export const JOB_TYPES = [
+  'processWebhook',
+  'sendMessage',
+  'sendTrialLink',
+  'requestPayment',
+] as const;
 export type JobType = (typeof JOB_TYPES)[number];
 
 /** Nothing can enqueue these any more, but old rows may still be in `jobs` and must not fail. */
