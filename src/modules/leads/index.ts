@@ -23,6 +23,7 @@ export {
   type LeadStatus,
 } from './constants/statuses';
 export { leadFiltersSchema, type LeadFilters } from './types';
+export { ImportLeadsDialog } from './components/ImportLeadsDialog';
 export { InboxTable } from './components/InboxTable';
 export { LeadFilters as LeadFilterBar } from './components/LeadFilters';
 export { LeadsTable } from './components/LeadsTable';
