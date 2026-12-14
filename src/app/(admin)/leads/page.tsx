@@ -1,9 +1,11 @@
+import { paymentLinksAreFake } from '@/lib/config';
 import { CAN_ACT, requireUser } from '@/modules/auth';
 import { listAllBatches, listCourses } from '@/modules/batches';
 import { ExportButton, PageHeader } from '@/modules/core/components';
 import { flatParams } from '@/modules/core/utils';
 import { LeadFilterBar, leadFiltersSchema, LeadsTable, listLeads } from '@/modules/leads';
 import { listStaff } from '@/modules/settings';
+import { sendPaymentLinks } from '../../_jobs/actions';
 
 export default async function LeadsPage({ searchParams }: PageProps<'/leads'>) {
   const user = await requireUser();
@@ -32,6 +34,7 @@ export default async function LeadsPage({ searchParams }: PageProps<'/leads'>) {
         staff={staff}
         canAct={canAct}
         currentUserId={user.id}
+        sendPaymentLinks={paymentLinksAreFake() ? undefined : sendPaymentLinks}
       />
     </>
   );

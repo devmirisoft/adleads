@@ -18,7 +18,7 @@ import {
   TEMPLATE_NAMES,
   type TemplateName,
 } from '@/modules/messaging';
-import { handleRazorpayEvent } from '@/modules/payments';
+import { handleRazorpayEvent, requestPayment } from '@/modules/payments';
 
 // Composition root: job type → feature module. Lives in the app layer so the jobs module
 // stays generic and no module has to import bot/payments/enrollments sideways.
@@ -85,6 +85,12 @@ export const jobHandlers: JobHandlers = {
 
   async sendTrialLink(payload) {
     await sendTrialLink(id.parse(payload).enrollmentId, { once: true });
+  },
+
+  /** Bulk "Send payment links". Safe to retry: requestPayment reuses an unexpired link. */
+  async requestPayment(payload) {
+    const p = id.extend({ sentBy: z.string() }).parse(payload);
+    await requestPayment(p.enrollmentId, { actor: p.sentBy });
   },
 
   zoomRegister: retiredZoomJob,

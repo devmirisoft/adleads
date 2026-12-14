@@ -150,3 +150,17 @@ export async function listPayableEnrollments() {
   }));
 }
 export type PayableEnrollment = Awaited<ReturnType<typeof listPayableEnrollments>>[number];
+
+/**
+ * Each lead's newest enrollment, if a payment link can go out for it: a trial or an expired trial,
+ * and the lead hasn't opted out. Leads with none are left out (bulk "Send payment links").
+ */
+export async function payableEnrollmentsForLeads(leadIds: string[]) {
+  const newest = await db.enrollment.findMany({
+    where: { leadId: { in: leadIds }, lead: { optedOutAt: null } },
+    distinct: ['leadId'],
+    orderBy: { createdAt: 'desc' },
+    select: { id: true, leadId: true, status: true },
+  });
+  return newest.filter((e) => e.status === 'TRIAL' || e.status === 'EXPIRED');
+}
