@@ -115,6 +115,13 @@ enum WaitlistOfferStatus {
   CANCELLED
 }
 
+/// Meta's review of a WhatsApp template the app submitted.
+enum MetaReview {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
 // ─── Models ──────────────────────────────────────────────────────────────────
 
 model Course {
@@ -207,6 +214,7 @@ model Lead {
   enrollments    Enrollment[]
   messages       Message[]
   waitlistOffers WaitlistOffer[]
+  followUpSends  FollowUpSend[]
 
   @@index([status])
   @@index([createdAt])
@@ -392,6 +400,51 @@ model Message {
 
   @@index([leadId, createdAt])
   @@map("messages")
+}
+
+/// A message sent automatically to leads in one leads-page age tab, repeating while they're in it.
+/// Leads who wrote in the last 24 h get `text` as a plain message; everyone else gets the last
+/// version Meta approved (`liveText`), which keeps sending while a newer `text` waits for review.
+model FollowUp {
+  id                String     @id @default(uuid()) @db.Uuid
+  /// Leads-page age tab: LEAD_AGES ("3h", "12h", "24h", …)
+  age               String     @db.VarChar(8)
+  /// LEAD_STAGES key: which leads in the tab get it
+  stage             String     @db.VarChar(16)
+  /// Hours between two sends to the same lead. The first goes when they enter the tab.
+  everyHours        Int        @map("every_hours")
+  isActive          Boolean    @default(true) @map("is_active")
+  /// As staff wrote it, with {name} / {course} placeholders.
+  text              String
+  /// The Meta template submitted for `text`, and Meta's verdict on it.
+  templateName      String     @map("template_name") @db.VarChar(64)
+  templateId        String?    @map("template_id")
+  review            MetaReview @default(PENDING)
+  rejectedReason    String?    @map("rejected_reason")
+  /// The newest approved version: what leads outside the 24 h window get. null = none approved yet.
+  liveText          String?    @map("live_text")
+  liveTemplateName  String?    @map("live_template_name") @db.VarChar(64)
+  createdAt         DateTime   @default(now()) @map("created_at")
+  updatedAt         DateTime   @updatedAt @map("updated_at")
+
+  sends FollowUpSend[]
+
+  @@index([age])
+  @@map("follow_ups")
+}
+
+/// One follow-up sent to one lead: the rule's repeat timer and the per-lead history.
+model FollowUpSend {
+  id         BigInt   @id @default(autoincrement())
+  followUpId String   @map("follow_up_id") @db.Uuid
+  leadId     String   @map("lead_id") @db.Uuid
+  sentAt     DateTime @map("sent_at")
+
+  followUp FollowUp @relation(fields: [followUpId], references: [id], onDelete: Cascade)
+  lead     Lead     @relation(fields: [leadId], references: [id], onDelete: Cascade)
+
+  @@index([followUpId, leadId, sentAt])
+  @@map("follow_up_sends")
 }
 
 model WebhookEvent {

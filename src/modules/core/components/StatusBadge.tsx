@@ -48,9 +48,13 @@ const STATUS = {
   // Lead flags (inbox / lists)
   NEEDS_HUMAN: { label: 'Needs a human', tone: 'warning' },
   UNREAD: { label: 'Unread', tone: 'info' },
-  // Staff accounts
+  // Staff accounts, follow-ups
   ACTIVE: { label: 'Active', tone: 'success' },
   INACTIVE: { label: 'Inactive', tone: 'neutral' },
+  // Meta's review of a template we wrote (follow-ups)
+  PENDING: { label: 'Pending', tone: 'warning' },
+  APPROVED: { label: 'Approved', tone: 'success' },
+  REJECTED: { label: 'Rejected', tone: 'danger' },
 } as const satisfies Record<string, { label: string; tone: Tone }>;
 
 export type Status = keyof typeof STATUS;

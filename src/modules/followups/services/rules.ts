@@ -1,0 +1,110 @@
+import 'server-only';
+import { randomBytes } from 'node:crypto';
+import { z } from 'zod';
+import type { MetaReview } from '@/generated/prisma/client';
+import { db } from '@/lib/db';
+import { LEAD_AGES, LEAD_STAGE_KEYS } from '@/modules/leads';
+import { submitTemplate, templateReview, type TemplateReview } from '@/modules/messaging';
+import { EVERY_UNIT_HOURS, EXAMPLE_VALUES } from '../constants';
+import { followUpFormSchema, type FollowUpForm } from '../types';
+import { toTemplate } from '../utils';
+
+const saveSchema = followUpFormSchema.extend({ stage: z.enum(LEAD_STAGE_KEYS) });
+const ageSchema = z.enum(LEAD_AGES);
+
+/** "INVALID_FORMAT" → "invalid format" */
+const reasonText = (code?: string) => (code ? code.toLowerCase().replaceAll('_', ' ') : null);
+
+type Review = {
+  templateName: string;
+  templateId: string;
+  review: MetaReview;
+  rejectedReason: string | null;
+};
+
+/** Send the text to Meta's review under a fresh template name (names can't be reused). */
+async function submit(text: string): Promise<Review> {
+  const { body, vars } = toTemplate(text);
+  const templateName = `follow_up_${randomBytes(6).toString('hex')}`;
+  let r: TemplateReview;
+  try {
+    r = await submitTemplate({
+      name: templateName,
+      lang: 'en',
+      body,
+      examples: vars.map((v) => EXAMPLE_VALUES[v]),
+    });
+  } catch (e) {
+    console.error('[followups] template submit failed', e);
+    throw new Error(
+      `Meta didn't take the message${e instanceof Error ? ` (${e.message})` : ''}. Check the wording and save again. If it keeps failing, ask an admin to check that the WhatsApp token can manage message templates.`,
+    );
+  }
+  return {
+    templateName,
+    templateId: r.id,
+    review: r.status,
+    rejectedReason: reasonText(r.reason),
+  };
+}
+
+/** An approved review becomes what leads outside the 24 h window get. */
+const goLive = (text: string, r: Pick<Review, 'review' | 'templateName'>) =>
+  r.review === 'APPROVED' ? { liveText: text, liveTemplateName: r.templateName } : {};
+
+/** Add (id null) or edit a follow-up. A changed message goes to Meta again; the old one keeps sending. */
+export async function saveFollowUp(id: string | null, age: string, input: FollowUpForm) {
+  const { text, stage, every, unit, isActive } = saveSchema.parse(input);
+  const fields = { stage, everyHours: every * EVERY_UNIT_HOURS[unit], isActive, text };
+
+  if (!id) {
+    const review = await submit(text);
+    return db.followUp.create({
+      data: { age: ageSchema.parse(age), ...fields, ...review, ...goLive(text, review) },
+    });
+  }
+  const current = await db.followUp.findUniqueOrThrow({ where: { id: z.uuid().parse(id) } });
+  const review = current.text === text ? null : await submit(text);
+  return db.followUp.update({
+    where: { id: current.id },
+    data: { ...fields, ...review, ...(review && goLive(text, review)) },
+  });
+}
+
+export async function setFollowUpActive(id: string, isActive: boolean) {
+  await db.followUp.update({ where: { id: z.uuid().parse(id) }, data: { isActive } });
+}
+
+// ponytail: the Meta template stays in WhatsApp Manager. Delete it there too if the account nears
+// Meta's template limit.
+export async function deleteFollowUp(id: string) {
+  await db.followUp.delete({ where: { id: z.uuid().parse(id) } });
+}
+
+/** Ask Meta about every message still under review. Approved ones start sending to everyone. */
+export async function refreshReviews() {
+  const pending = await db.followUp.findMany({
+    where: { review: 'PENDING', templateId: { not: null } },
+  });
+  const result = { approved: 0, rejected: 0, failed: [] as string[] };
+  for (const f of pending) {
+    try {
+      const r = await templateReview(f.templateId!);
+      if (r.status === 'PENDING') continue;
+      const reviewed = { review: r.status, templateName: f.templateName };
+      // Only if the text hasn't changed since: a newer submission replaces this one.
+      await db.followUp.updateMany({
+        where: { id: f.id, templateName: f.templateName },
+        data: {
+          review: r.status,
+          rejectedReason: reasonText(r.reason),
+          ...goLive(f.text, reviewed),
+        },
+      });
+      result[r.status === 'APPROVED' ? 'approved' : 'rejected']++;
+    } catch (e) {
+      result.failed.push(`${f.id}: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  }
+  return result;
+}

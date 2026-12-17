@@ -1,5 +1,12 @@
 import { randomUUID } from 'node:crypto';
-import { checkButtons, checkList, checkTemplate, checkText, type WhatsAppClient } from './types';
+import {
+  checkButtons,
+  checkList,
+  checkNewTemplate,
+  checkTemplate,
+  checkText,
+  type WhatsAppClient,
+} from './types';
 
 // No network: enforces the real limits and hands back a message id.
 // send.ts logs every message to the DB, which is what /dev/whatsapp renders.
@@ -25,5 +32,13 @@ export const fakeWhatsApp: WhatsAppClient = {
   // No phone to update. Logged so dev and tests can see it fire; wamids aren't logged.
   async markRead(_messageId, opts) {
     console.debug(`[wa:fake] ${opts?.typing ? 'typing' : 'read'}`);
+  },
+  // No reviewer: every valid template is approved at once.
+  async createTemplate(t) {
+    checkNewTemplate(t);
+    return { id: `fake-template-${randomUUID()}`, status: 'APPROVED' };
+  },
+  async getTemplate(id) {
+    return { id, status: 'APPROVED' };
   },
 };

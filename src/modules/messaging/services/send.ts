@@ -154,6 +154,27 @@ export function sendTemplate<N extends TemplateName>(
 }
 
 /**
+ * A template approved at runtime, not one of TEMPLATES (follow-ups written in the app).
+ * `text` is our copy with the params filled in, so the chat thread reads naturally.
+ */
+export function sendApprovedTemplate(
+  leadId: string,
+  t: { name: string; params: string[]; text: string },
+  opts: SendOptions,
+) {
+  return deliver(
+    leadId,
+    {
+      type: 'TEMPLATE',
+      templateName: t.name,
+      body: { name: t.name, language: 'en', params: t.params, text: t.text },
+    },
+    (to) => whatsapp.sendTemplate(to, t.name, 'en', t.params),
+    opts,
+  );
+}
+
+/**
  * Blue ticks on the lead's latest message; with `typing`, also their "typing…" bubble. Goes through
  * the adapter, so it's a no-op unless WhatsApp is live. Best effort: a failed receipt must never
  * stop a reply, so it logs and resolves. Not for opted-out leads.

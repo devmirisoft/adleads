@@ -3,6 +3,7 @@ export type * from './types';
 export {
   markInboundRead,
   OutsideWindowError,
+  sendApprovedTemplate,
   sendButtons,
   sendList,
   sendTemplate,
@@ -18,6 +19,8 @@ export {
   recordInbound,
 } from './services/inbound';
 export { isWindowOpen } from './services/window';
+export { submitTemplate, templateReview } from './services/templates';
+export type { TemplateReview } from '@/lib/whatsapp/client';
 export { metaEventKey, parseMetaWebhook } from './services/parseWebhook';
 export {
   TEMPLATE_NAMES,
