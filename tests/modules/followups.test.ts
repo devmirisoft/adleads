@@ -119,6 +119,32 @@ describe.skipIf(!hasTestDb)('runFollowUps()', () => {
     expect(await outgoing(quiet.id)).toHaveLength(2);
   });
 
+  it('3–12 h and 12–24 h follow-ups never go to Meta, and skip leads who never wrote', async () => {
+    await seedBasics();
+    const text = 'Hi {name}, any questions about {course}?';
+    const form = { text, stage: 'no_join', every: 1, unit: 'days' as const, isActive: true };
+    const rule = await saveFollowUp(null, '12h', form);
+    expect(rule).toMatchObject({ templateId: null, liveTemplateName: null }); // never submitted
+    // Saved before this change: an approved template must not reach them either.
+    await db.followUp.update({
+      where: { id: rule.id },
+      data: { liveText: text, liveTemplateName: 'follow_up_old' },
+    });
+    const chatting = await lead('ASKING', 15, 15);
+    const imported = await lead('ASKING', 15, 15);
+    await db.lead.update({ where: { id: imported.id }, data: { lastInboundAt: null } });
+
+    expect((await runFollowUps()).sent).toBe(1);
+    expect(await outgoing(chatting.id)).toMatchObject([{ type: 'TEXT' }]);
+    expect(await outgoing(imported.id)).toEqual([]);
+
+    await saveFollowUp(rule.id, '12h', { ...form, text: 'Hi {name}, still keen on {course}?' });
+    expect(await db.followUp.findUniqueOrThrow({ where: { id: rule.id } })).toMatchObject({
+      templateName: '',
+      templateId: null,
+    });
+  });
+
   it('keeps the approved version for leads outside the window while a new text waits', async () => {
     await seedBasics();
     const first = 'Hi {name}, seats for {course} are open this week.';

@@ -57,6 +57,8 @@ type Props = {
   /** Age tab key ("3h") and its label ("3–12 hours"). */
   age: string;
   ageLabel: string;
+  /** `sendsRightAway(age)`: plain text only, no Meta review. */
+  rightAway: boolean;
   /** Lead stages, first = the default for a new follow-up. */
   stages: Option[];
   followUps: FollowUpListItem[];
@@ -107,6 +109,7 @@ function FollowUpFormDialog({
   onOpenChange,
   age,
   ageLabel,
+  rightAway,
   stages,
   followUp,
 }: {
@@ -114,6 +117,7 @@ function FollowUpFormDialog({
   onOpenChange: (o: boolean) => void;
   age: string;
   ageLabel: string;
+  rightAway: boolean;
   stages: Option[];
   followUp?: FollowUpListItem;
 }) {
@@ -138,7 +142,8 @@ function FollowUpFormDialog({
   async function onSubmit(values: FollowUpForm) {
     const res = await saveFollowUpAction(followUp?.id ?? null, age, values);
     if (!res.ok) return void toast.error(res.error);
-    if (res.data === 'REJECTED') toast.warning(SAVED.REJECTED);
+    if (rightAway) toast.success(SAVED.APPROVED);
+    else if (res.data === 'REJECTED') toast.warning(SAVED.REJECTED);
     else toast.success(SAVED[res.data]);
     if (!followUp) reset();
     onOpenChange(false);
@@ -159,7 +164,11 @@ function FollowUpFormDialog({
             id="f-text"
             label="Message"
             required
-            help={`You can use {name} and {course}. Leads who wrote in the last 24 hours get it as a normal message. Everyone else gets it once Meta approves the wording, usually within minutes, sometimes up to a day.${followUp ? ' Changing it sends it to Meta again; the current version keeps going out until then.' : ''}`}
+            help={
+              rightAway
+                ? 'You can use {name} and {course}. Everyone in this group wrote to you in the last 24 hours, so it goes out right away as a normal message. Imported leads who haven’t written yet don’t get it.'
+                : `You can use {name} and {course}. Leads who wrote in the last 24 hours get it as a normal message. Everyone else gets it once Meta approves the wording, usually within minutes, sometimes up to a day.${followUp ? ' Changing it sends it to Meta again; the current version keeps going out until then.' : ''}`
+            }
             error={errors.text?.message}
           >
             <Textarea
@@ -251,11 +260,13 @@ function RowActions({
   followUp: f,
   age,
   ageLabel,
+  rightAway,
   stages,
 }: {
   followUp: FollowUpListItem;
   age: string;
   ageLabel: string;
+  rightAway: boolean;
   stages: Option[];
 }) {
   const [dialog, setDialog] = useState<'edit' | 'delete' | null>(null);
@@ -289,6 +300,7 @@ function RowActions({
         onOpenChange={(o) => setDialog(o ? 'edit' : null)}
         age={age}
         ageLabel={ageLabel}
+        rightAway={rightAway}
         stages={stages}
         followUp={f}
       />
@@ -312,7 +324,7 @@ function RowActions({
 const timesLabel = (n: number) => (n === 1 ? 'Sent once' : `Sent ${n} times`);
 
 /** Leads page, when an age tab is selected: the messages sent automatically to that group. */
-export function FollowUpsCard({ age, ageLabel, stages, followUps, canEdit }: Props) {
+export function FollowUpsCard({ age, ageLabel, rightAway, stages, followUps, canEdit }: Props) {
   const [adding, setAdding] = useState(false);
   const stageLabel = useMemo(() => new Map(stages.map((s) => [s.value, s.label])), [stages]);
 
@@ -324,17 +336,21 @@ export function FollowUpsCard({ age, ageLabel, stages, followUps, canEdit }: Pro
         cell: ({ row: { original: f } }) => (
           <div className="flex max-w-md flex-col gap-1">
             <span className="line-clamp-2 whitespace-pre-line">{f.text}</span>
-            <Note f={f} />
+            {!rightAway && <Note f={f} />}
           </div>
         ),
       },
       { id: 'stage', header: 'Who gets it', cell: ({ row }) => stageLabel.get(row.original.stage) },
       { id: 'every', header: 'How often', cell: ({ row }) => everyLabel(row.original.everyHours) },
-      {
-        id: 'review',
-        header: 'Meta review',
-        cell: ({ row }) => <StatusBadge status={row.original.review} />,
-      },
+      ...(rightAway
+        ? []
+        : [
+            {
+              id: 'review',
+              header: 'Meta review',
+              cell: ({ row }) => <StatusBadge status={row.original.review} />,
+            } satisfies DataTableColumn<FollowUpListItem>,
+          ]),
       {
         id: 'active',
         header: 'Status',
@@ -347,20 +363,30 @@ export function FollowUpsCard({ age, ageLabel, stages, followUps, canEdit }: Pro
               id: 'actions',
               header: () => <span className="sr-only">Actions</span>,
               cell: ({ row }) => (
-                <RowActions followUp={row.original} age={age} ageLabel={ageLabel} stages={stages} />
+                <RowActions
+                  followUp={row.original}
+                  age={age}
+                  ageLabel={ageLabel}
+                  rightAway={rightAway}
+                  stages={stages}
+                />
               ),
             } satisfies DataTableColumn<FollowUpListItem>,
           ]
         : []),
     ],
-    [age, ageLabel, stages, stageLabel, canEdit],
+    [age, ageLabel, rightAway, stages, stageLabel, canEdit],
   );
 
   return (
     <div className="mb-4">
       <SectionCard
         title={`Follow-ups for ${ageLabel}`}
-        description="Sent automatically between 9 AM and 9 PM. Leads who wrote in the last 24 hours get a normal message; everyone else gets it once Meta approves the wording."
+        description={
+          rightAway
+            ? 'Sent automatically between 9 AM and 9 PM, as a normal message: everyone in this group wrote to you in the last 24 hours.'
+            : 'Sent automatically between 9 AM and 9 PM. Leads who wrote in the last 24 hours get a normal message; everyone else gets it once Meta approves the wording.'
+        }
         actions={
           canEdit && (
             <Button variant="outline" onClick={() => setAdding(true)}>
@@ -380,19 +406,25 @@ export function FollowUpsCard({ age, ageLabel, stages, followUps, canEdit }: Pro
             title: <span className="line-clamp-2 whitespace-pre-line">{f.text}</span>,
             badge: (
               <>
-                <StatusBadge status={f.review} />
+                {!rightAway && <StatusBadge status={f.review} />}
                 <StatusBadge status={f.isActive ? 'ACTIVE' : 'INACTIVE'} />
               </>
             ),
             actions: canEdit ? (
-              <RowActions followUp={f} age={age} ageLabel={ageLabel} stages={stages} />
+              <RowActions
+                followUp={f}
+                age={age}
+                ageLabel={ageLabel}
+                rightAway={rightAway}
+                stages={stages}
+              />
             ) : undefined,
             meta: [
               { icon: Users, label: stageLabel.get(f.stage) },
               { icon: Repeat, label: everyLabel(f.everyHours) },
               { icon: Send, label: timesLabel(f._count.sends) },
             ],
-            footer: reviewNote(f) ? <Note f={f} /> : undefined,
+            footer: !rightAway && reviewNote(f) ? <Note f={f} /> : undefined,
           })}
           emptyState={
             <EmptyState
@@ -413,6 +445,7 @@ export function FollowUpsCard({ age, ageLabel, stages, followUps, canEdit }: Pro
           onOpenChange={setAdding}
           age={age}
           ageLabel={ageLabel}
+          rightAway={rightAway}
           stages={stages}
         />
       )}

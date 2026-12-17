@@ -13,7 +13,7 @@ import {
   SEND_UNTIL_HOUR,
 } from '../constants';
 import { fillText, leadValues, toTemplate } from '../utils';
-import { refreshReviews } from './rules';
+import { refreshReviews, sendsRightAway } from './rules';
 
 const HOUR = 3_600_000;
 const ago = (at: Date, hours: number) => new Date(at.getTime() - hours * HOUR);
@@ -24,7 +24,8 @@ const isStage = (v: string): v is LeadStage => v in LEAD_STAGES;
 /**
  * Leads this rule should message now: in its tab and stage, not opted out, nothing from this rule
  * within its interval, and nothing at all from us in the last MIN_GAP_HOURS. With no approved
- * version yet, only leads who wrote in the last 24 h (they get plain text).
+ * version yet, or in a tab that never uses Meta, only leads who wrote in the last 24 h (they get
+ * plain text).
  */
 function dueWhere(f: FollowUp, age: LeadAge, stage: LeadStage, at: Date): Prisma.LeadWhereInput {
   return {
@@ -33,7 +34,7 @@ function dueWhere(f: FollowUp, age: LeadAge, stage: LeadStage, at: Date): Prisma
     optedOutAt: null,
     followUpSends: { none: { followUpId: f.id, sentAt: { gt: ago(at, f.everyHours) } } },
     messages: { none: { direction: 'OUT', createdAt: { gt: ago(at, MIN_GAP_HOURS) } } },
-    ...(!f.liveTemplateName && { lastInboundAt: { gt: ago(at, 24) } }),
+    ...((!f.liveTemplateName || sendsRightAway(age)) && { lastInboundAt: { gt: ago(at, 24) } }),
   };
 }
 

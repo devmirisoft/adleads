@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { z } from 'zod';
 import type { MetaReview } from '@/generated/prisma/client';
 import { db } from '@/lib/db';
-import { LEAD_AGES, LEAD_STAGE_KEYS } from '@/modules/leads';
+import { AGE_HOURS, LEAD_AGES, LEAD_STAGE_KEYS, type LeadAge } from '@/modules/leads';
 import { submitTemplate, templateReview, type TemplateReview } from '@/modules/messaging';
 import { EVERY_UNIT_HOURS, EXAMPLE_VALUES } from '../constants';
 import { followUpFormSchema, type FollowUpForm } from '../types';
@@ -48,6 +48,16 @@ async function submit(text: string): Promise<Review> {
   };
 }
 
+/**
+ * Tabs that end within 24 h of the first message (3–12 h, 12–24 h): everyone in them wrote in the
+ * last 24 h, so their follow-ups go out as plain text and never go to Meta. Imported leads, who
+ * haven't written yet, are skipped there.
+ */
+export const sendsRightAway = (age: LeadAge) => AGE_HOURS[age][1] <= 24;
+
+/** No Meta template. template_name can't be null, so it's left blank. */
+const NO_TEMPLATE = { templateName: '', templateId: null };
+
 /** An approved review becomes what leads outside the 24 h window get. */
 const goLive = (text: string, r: Pick<Review, 'review' | 'templateName'>) =>
   r.review === 'APPROVED' ? { liveText: text, liveTemplateName: r.templateName } : {};
@@ -58,13 +68,20 @@ export async function saveFollowUp(id: string | null, age: string, input: Follow
   const fields = { stage, everyHours: every * EVERY_UNIT_HOURS[unit], isActive, text };
 
   if (!id) {
+    const tab = ageSchema.parse(age);
+    if (sendsRightAway(tab)) {
+      return db.followUp.create({ data: { age: tab, ...fields, ...NO_TEMPLATE } });
+    }
     const review = await submit(text);
     return db.followUp.create({
-      data: { age: ageSchema.parse(age), ...fields, ...review, ...goLive(text, review) },
+      data: { age: tab, ...fields, ...review, ...goLive(text, review) },
     });
   }
   const current = await db.followUp.findUniqueOrThrow({ where: { id: z.uuid().parse(id) } });
-  const review = current.text === text ? null : await submit(text);
+  const review =
+    current.text === text || sendsRightAway(ageSchema.parse(current.age))
+      ? null
+      : await submit(text);
   return db.followUp.update({
     where: { id: current.id },
     data: { ...fields, ...review, ...(review && goLive(text, review)) },
