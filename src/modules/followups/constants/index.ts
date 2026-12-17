@@ -22,6 +22,9 @@ export const EXAMPLE_VALUES: Record<FollowUpVar, string> = {
 /** Same limit as Meta's template body, so what staff can save, Meta can take. */
 export const MAX_TEXT = 1000;
 
+/** Messages in one follow-up sequence. Each one is its own Meta template. */
+export const MAX_MESSAGES = 10;
+
 /** Follow-ups go out from 9 AM to 9 PM IST only. */
 export const SEND_FROM_HOUR = 9;
 export const SEND_UNTIL_HOUR = 21;

@@ -2,7 +2,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { runFollowUps } from '@/modules/followups';
 import { saveFollowUp } from '@/modules/followups/services/rules';
 import {
+  dueMessage,
   everyLabel,
+  sequenceLabel,
   fillText,
   leadValues,
   textProblem,
@@ -43,6 +45,23 @@ describe('follow-up text', () => {
     expect(textProblem('Hi {name} {course} is open.')).toMatch(/two in a row/);
   });
 
+  it('labels a sequence and picks the message each lead is due', () => {
+    const msgs = [{ afterHours: 0 }, { afterHours: 48 }, { afterHours: 72 }];
+    expect(sequenceLabel(msgs.slice(0, 1), 168)).toBe('Every week');
+    expect(sequenceLabel(msgs, 168)).toBe('3 messages over 5 days, then every week');
+    expect(sequenceLabel(msgs.slice(0, 2), 24)).toBe('2 messages over 2 days, then every day');
+
+    const at = new Date('2026-12-17T06:00:00Z');
+    const ago = (h: number) => new Date(at.getTime() - h * HOUR);
+    expect(dueMessage(msgs, 168, 0, null, at)).toBe(msgs[0]);
+    expect(dueMessage(msgs, 168, 1, ago(47), at)).toBeNull();
+    expect(dueMessage(msgs, 168, 1, ago(48), at)).toBe(msgs[1]);
+    expect(dueMessage(msgs, 168, 2, ago(72), at)).toBe(msgs[2]);
+    expect(dueMessage(msgs, 168, 3, ago(167), at)).toBeNull(); // then the last one, weekly
+    expect(dueMessage(msgs, 168, 9, ago(168), at)).toBe(msgs[2]);
+    expect(dueMessage([], 168, 0, null, at)).toBeNull();
+  });
+
   it('labels intervals with the biggest whole unit', () => {
     expect([1, 6, 24, 48, 168, 336, 720, 1440].map(everyLabel)).toEqual([
       'Every hour',
@@ -81,13 +100,26 @@ describe.skipIf(!hasTestDb)('runFollowUps()', () => {
   const outgoing = (leadId: string) =>
     db.message.findMany({ where: { leadId, direction: 'OUT' }, orderBy: { createdAt: 'asc' } });
 
+  const msg = (text: string, every = 1) => ({ text, every, unit: 'days' as const });
+  const form = (...messages: (ReturnType<typeof msg> & { id?: string })[]) => ({
+    messages,
+    stage: 'no_join',
+    every: 1,
+    unit: 'days' as const,
+    isActive: true,
+  });
+  /** As if `h` hours had passed since everything we sent. */
+  const later = async (h: number) => {
+    await db.$executeRaw`UPDATE follow_up_sends SET sent_at = sent_at - make_interval(hours => ${h}::int)`;
+    await db.$executeRaw`UPDATE messages SET created_at = created_at - make_interval(hours => ${h}::int)`;
+  };
+
   it('sends plain text inside the 24 h window, the approved template outside it, then waits', async () => {
     await seedBasics();
     const text = 'Hi {name}, your {course} seat is still open. Reply YES to book.';
-    const form = { text, stage: 'no_join', every: 1, unit: 'days' as const, isActive: true };
-    const older = await saveFollowUp(null, '24h', form); // fake WhatsApp approves at once
-    const fresh = await saveFollowUp(null, '3h', form);
-    expect(older).toMatchObject({ review: 'APPROVED', liveText: text });
+    const older = await saveFollowUp(null, '24h', form(msg(text))); // fake WhatsApp approves at once
+    const fresh = await saveFollowUp(null, '3h', form(msg(text)));
+    expect(older.messages[0]).toMatchObject({ review: 'APPROVED', liveText: text });
 
     const quiet = await lead('DROPPED', 48, 47); // 24 h–7 d tab, window closed
     const chatting = await lead('ASKING', 5, 1); // 3–12 h tab, wrote an hour ago
@@ -98,7 +130,10 @@ describe.skipIf(!hasTestDb)('runFollowUps()', () => {
     expect((await runFollowUps()).sent).toBe(2);
 
     const [template] = await outgoing(quiet.id);
-    expect(template).toMatchObject({ type: 'TEMPLATE', templateName: older.liveTemplateName });
+    expect(template).toMatchObject({
+      type: 'TEMPLATE',
+      templateName: older.messages[0].liveTemplateName,
+    });
     expect(template.body).toMatchObject({
       params: ['Priya', 'Spoken English'],
       text: 'Hi Priya, your Spoken English seat is still open. Reply YES to book.',
@@ -119,15 +154,96 @@ describe.skipIf(!hasTestDb)('runFollowUps()', () => {
     expect(await outgoing(quiet.id)).toHaveLength(2);
   });
 
+  it('runs a sequence: each message after its wait, then the last one again', async () => {
+    await seedBasics();
+    const rule = await saveFollowUp(null, '24h', {
+      ...form(msg('Hi {name}, one.'), msg('Hi {name}, two.', 2), msg('Hi {name}, three.', 3)),
+      unit: 'weeks', // then message 3 every week
+    });
+    const quiet = await lead('DROPPED', 48, 47); // window closed: each message's own template
+    const sent = async () =>
+      (await outgoing(quiet.id)).map((m) => [m.templateName, (m.body as { text: string }).text]);
+    const [one, two, three] = rule.messages.map((m) => m.liveTemplateName);
+
+    expect((await runFollowUps()).sent).toBe(1);
+    expect(await sent()).toEqual([[one, 'Hi Priya, one.']]);
+
+    // Message 2 isn't approved yet: the sequence waits, and nothing is recorded.
+    const approved = { review: 'APPROVED' as const, liveTemplateName: two };
+    await db.followUpMessage.update({
+      where: { id: rule.messages[1].id },
+      data: { review: 'PENDING', templateId: null, liveTemplateName: null }, // still in review
+    });
+    await later(48);
+    expect((await runFollowUps()).sent).toBe(0);
+    expect(await db.followUpSend.count()).toBe(1);
+    await db.followUpMessage.update({ where: { id: rule.messages[1].id }, data: approved });
+    expect((await runFollowUps()).sent).toBe(1);
+
+    await later(71);
+    expect((await runFollowUps()).sent).toBe(0); // 3 days after message 2, not before
+    await later(1);
+    expect((await runFollowUps()).sent).toBe(1);
+    await later(167);
+    expect((await runFollowUps()).sent).toBe(0);
+    await later(1);
+    expect((await runFollowUps()).sent).toBe(1);
+
+    expect(await sent()).toEqual([
+      [one, 'Hi Priya, one.'],
+      [two, 'Hi Priya, two.'],
+      [three, 'Hi Priya, three.'],
+      [three, 'Hi Priya, three.'],
+    ]);
+  });
+
+  it('editing keeps unchanged messages, sends only changed ones to Meta, and renumbers', async () => {
+    await seedBasics();
+    const rule = await saveFollowUp(
+      null,
+      '24h',
+      form(msg('Hi {name}, one.'), msg('Hi {name}, two.')),
+    );
+    const [m1, m2] = rule.messages;
+    const keep = (m: typeof m1, every = 1) => ({
+      id: m.id,
+      text: m.text,
+      every,
+      unit: 'days' as const,
+    });
+
+    const edited = await saveFollowUp(rule.id, '24h', {
+      ...form(
+        keep(m1),
+        { ...keep(m2, 3), text: 'Hi {name}, two again.' },
+        msg('Hi {name}, three.'),
+      ),
+    });
+    expect(edited.messages.map((m) => [m.position, m.afterHours, m.text])).toEqual([
+      [1, 0, 'Hi {name}, one.'],
+      [2, 72, 'Hi {name}, two again.'],
+      [3, 24, 'Hi {name}, three.'],
+    ]);
+    expect(edited.messages[0].templateName).toBe(m1.templateName); // not sent to Meta again
+    expect(edited.messages[1].templateName).not.toBe(m2.templateName);
+
+    const m3 = edited.messages[2];
+    const trimmed = await saveFollowUp(rule.id, '24h', form(keep(m1), keep(m3)));
+    expect(trimmed.messages.map((m) => [m.id, m.position])).toEqual([
+      [m1.id, 1],
+      [m3.id, 2],
+    ]);
+  });
+
   it('3–12 h and 12–24 h follow-ups never go to Meta, and skip leads who never wrote', async () => {
     await seedBasics();
     const text = 'Hi {name}, any questions about {course}?';
-    const form = { text, stage: 'no_join', every: 1, unit: 'days' as const, isActive: true };
-    const rule = await saveFollowUp(null, '12h', form);
-    expect(rule).toMatchObject({ templateId: null, liveTemplateName: null }); // never submitted
+    const rule = await saveFollowUp(null, '12h', form(msg(text)));
+    const [m] = rule.messages;
+    expect(m).toMatchObject({ templateId: null, liveTemplateName: null }); // never submitted
     // Saved before this change: an approved template must not reach them either.
-    await db.followUp.update({
-      where: { id: rule.id },
+    await db.followUpMessage.update({
+      where: { id: m.id },
       data: { liveText: text, liveTemplateName: 'follow_up_old' },
     });
     const chatting = await lead('ASKING', 15, 15);
@@ -138,21 +254,21 @@ describe.skipIf(!hasTestDb)('runFollowUps()', () => {
     expect(await outgoing(chatting.id)).toMatchObject([{ type: 'TEXT' }]);
     expect(await outgoing(imported.id)).toEqual([]);
 
-    await saveFollowUp(rule.id, '12h', { ...form, text: 'Hi {name}, still keen on {course}?' });
-    expect(await db.followUp.findUniqueOrThrow({ where: { id: rule.id } })).toMatchObject({
-      templateName: '',
-      templateId: null,
-    });
+    const edited = await saveFollowUp(
+      rule.id,
+      '12h',
+      form({ id: m.id, text: 'Hi {name}, still keen on {course}?', every: 1, unit: 'days' }),
+    );
+    expect(edited.messages[0]).toMatchObject({ templateName: '', templateId: null });
   });
 
   it('keeps the approved version for leads outside the window while a new text waits', async () => {
     await seedBasics();
     const first = 'Hi {name}, seats for {course} are open this week.';
-    const form = { text: first, stage: 'no_join', every: 1, unit: 'days' as const, isActive: true };
-    const rule = await saveFollowUp(null, '24h', form);
+    const rule = await saveFollowUp(null, '24h', form(msg(first)));
     // As if Meta were still reviewing an edit: the live version must not change.
-    await db.followUp.update({
-      where: { id: rule.id },
+    await db.followUpMessage.update({
+      where: { id: rule.messages[0].id },
       data: {
         text: 'Hi {name}, new offer on {course} today.',
         review: 'PENDING',
