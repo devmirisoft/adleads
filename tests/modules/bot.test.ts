@@ -243,6 +243,25 @@ describe.skipIf(!hasTestDb)('bot engine', () => {
     expect((await lastOut()).text).toBe('Hi Rahul, Priya here.');
   });
 
+  it('a keyword turned off in Settings is read as a normal reply', async () => {
+    await db.setting.upsert({
+      where: { key: 'keywords_off' },
+      create: { key: 'keywords_off', value: ['HELP', 'CHANGE BATCH'] },
+      update: { value: ['HELP', 'CHANGE BATCH'] },
+    });
+    await startAndName();
+    await say({ kind: 'text', text: 'HELP' });
+    expect((await lead()).needsHuman).toBe(false);
+    expect((await lastOut()).button).toBe('Choose course'); // asked again, not handed over
+
+    await say({ kind: 'list', id: ids.course.id, title: 'Spoken English' });
+    await say({ kind: 'text', text: 'change batch' });
+    expect((await lastOut()).text).toMatch(/^Please tap "Choose batch"/); // a wrong batch answer
+
+    await say({ kind: 'text', text: 'AGENT' }); // still on
+    expect((await lead()).needsHuman).toBe(true);
+  });
+
   it('Change at confirm loops back to the course list', async () => {
     await startAndName();
     await say({ kind: 'list', id: ids.course.id, title: 'Spoken English' });

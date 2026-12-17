@@ -34,6 +34,12 @@ export async function getAllSettings(): Promise<AllSettings> {
   return Object.fromEntries(keys.map((k, i) => [k, values[i]])) as AllSettings;
 }
 
+/** False when staff turned this bot keyword off in Settings. */
+export async function isKeywordOn(word: string) {
+  const off: readonly string[] = await getSetting('keywords_off');
+  return !off.includes(word);
+}
+
 export async function updateSettings(input: SettingsForm) {
   const { first_nudge_hours, second_nudge_hours, ...rest } = settingsFormSchema.parse(input);
   const values: Record<SettingKey, Prisma.InputJsonValue> = {
