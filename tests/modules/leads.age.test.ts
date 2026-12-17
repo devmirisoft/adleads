@@ -4,25 +4,28 @@ import { ageRange } from '../../src/modules/leads/utils';
 import { botMessageSchema, fillMessage } from '../../src/modules/settings/constants/messages';
 
 const at = new Date('2026-11-14T12:00:00Z');
-const daysAgo = (d: number) => new Date(at.getTime() - d * 86_400_000);
-/** Which age tabs a lead created `d` days ago falls in. */
-const tabsFor = (d: number) =>
+const hoursAgo = (h: number) => new Date(at.getTime() - h * 3_600_000);
+/** Which age tabs a lead created `h` hours ago falls in. */
+const tabsFor = (h: number) =>
   LEAD_AGES.filter((age) => {
     const { lte, gt } = ageRange(age, at);
-    const created = daysAgo(d);
-    return created <= lte && (!gt || created > gt);
+    const created = hoursAgo(h);
+    return created <= lte && created > gt;
   });
 
 describe('lead age tabs', () => {
-  it('every lead is in exactly one tab, with the edges going to the older tab', () => {
-    expect(tabsFor(0)).toEqual(['hot']);
-    expect(tabsFor(9.9)).toEqual(['hot']);
-    expect(tabsFor(10)).toEqual(['10d']);
-    expect(tabsFor(89)).toEqual(['10d']);
-    expect(tabsFor(90)).toEqual(['3m']);
-    expect(tabsFor(200)).toEqual(['6m']);
-    expect(tabsFor(365)).toEqual(['12m']);
-    expect(tabsFor(2000)).toEqual(['12m']);
+  it('every lead is in at most one tab, with the edges going to the older tab', () => {
+    expect(tabsFor(2.9)).toEqual([]);
+    expect(tabsFor(3)).toEqual(['3h']);
+    expect(tabsFor(11.9)).toEqual(['3h']);
+    expect(tabsFor(12)).toEqual(['12h']);
+    expect(tabsFor(24)).toEqual(['24h']);
+    expect(tabsFor(7 * 24)).toEqual(['7d']);
+    expect(tabsFor(14 * 24)).toEqual(['14d']);
+    expect(tabsFor(30 * 24)).toEqual(['1m']);
+    expect(tabsFor(90 * 24)).toEqual(['3m']);
+    expect(tabsFor(364 * 24)).toEqual(['3m']);
+    expect(tabsFor(365 * 24)).toEqual([]);
   });
 });
 

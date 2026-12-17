@@ -68,20 +68,24 @@ export const MANUAL_STATUS_TARGETS: readonly LeadStatus[] = [
 export const canTransition = (from: LeadStatus, to: LeadStatus) =>
   LEAD_TRANSITIONS[from].includes(to);
 
-/** Leads-page age tabs, by when the lead first messaged. [min, max) in days; null = no upper end. */
-export const LEAD_AGES = ['hot', '10d', '3m', '6m', '12m'] as const;
+/** Leads-page age tabs, by when the lead first messaged. [min, max) in hours; a month is 30 days. */
+export const LEAD_AGES = ['3h', '12h', '24h', '7d', '14d', '1m', '3m'] as const;
 export type LeadAge = (typeof LEAD_AGES)[number];
 export const AGE_LABEL: Record<LeadAge, string> = {
-  hot: 'Hot (10 days)',
-  '10d': '10 days–3 months',
-  '3m': '3–6 months',
-  '6m': '6–12 months',
-  '12m': 'Over 12 months',
+  '3h': '3–12 hours',
+  '12h': '12–24 hours',
+  '24h': '24 hours–7 days',
+  '7d': '7–14 days',
+  '14d': '14 days–1 month',
+  '1m': '1–3 months',
+  '3m': '3–12 months',
 };
-export const AGE_DAYS: Record<LeadAge, readonly [number, number | null]> = {
-  hot: [0, 10],
-  '10d': [10, 90],
-  '3m': [90, 180],
-  '6m': [180, 365],
-  '12m': [365, null],
+export const AGE_HOURS: Record<LeadAge, readonly [number, number]> = {
+  '3h': [3, 12],
+  '12h': [12, 24],
+  '24h': [24, 7 * 24],
+  '7d': [7 * 24, 14 * 24],
+  '14d': [14 * 24, 30 * 24],
+  '1m': [30 * 24, 90 * 24],
+  '3m': [90 * 24, 365 * 24],
 };
