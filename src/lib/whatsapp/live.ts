@@ -4,21 +4,24 @@ import { config } from '../config';
 import {
   checkButtons,
   checkList,
+  checkNewTemplate,
   checkTemplate,
   checkText,
   WhatsAppApiError,
   type SendResult,
+  type TemplateReview,
   type WhatsAppClient,
 } from './types';
 
 // WhatsApp Cloud API. Enforces the same limits as the fake, then POSTs to Meta.
-const MESSAGES_URL = `https://graph.facebook.com/v26.0/${config.WA_PHONE_NUMBER_ID}/messages`;
+const GRAPH_URL = 'https://graph.facebook.com/v26.0';
+const MESSAGES_URL = `${GRAPH_URL}/${config.WA_PHONE_NUMBER_ID}/messages`;
+const TEMPLATES_URL = `${GRAPH_URL}/${config.WA_BUSINESS_ACCOUNT_ID}/message_templates`;
 const TIMEOUT_MS = 10_000;
 const RECEIPT_TIMEOUT_MS = 3_000; // best effort, and a bot reply waits behind it
 
-const graphResponse = z
+const graphError = z
   .object({
-    messages: z.array(z.object({ id: z.string() })).optional(),
     error: z
       .object({
         code: z.number().optional(),
@@ -29,23 +32,47 @@ const graphResponse = z
   })
   .catch({}); // Non-JSON or unexpected body (e.g. a gateway 502): reported by HTTP status below.
 
-async function post(payload: Record<string, unknown>, timeoutMs: number) {
-  const res = await fetch(MESSAGES_URL, {
-    method: 'POST',
+/** One Graph API call: the parsed JSON body on success, else a WhatsAppApiError safe to store. */
+async function graph(url: string, init: RequestInit, timeoutMs = TIMEOUT_MS): Promise<unknown> {
+  const res = await fetch(url, {
+    ...init,
     headers: {
       Authorization: `Bearer ${config.WA_ACCESS_TOKEN}`,
       'Content-Type': 'application/json',
     },
-    body: JSON.stringify({ messaging_product: 'whatsapp', ...payload }),
     signal: AbortSignal.timeout(timeoutMs),
   });
-  const { messages, error } = graphResponse.parse(await res.json().catch(() => null));
-  if (res.ok) return { messages };
+  const body: unknown = await res.json().catch(() => null);
+  if (res.ok) return body;
 
+  const { error } = graphError.parse(body);
   const title = (error?.error_user_title ?? error?.message ?? 'No details from Meta')
     .replace(/^\(#\d+\)\s*/, '') // Graph repeats the code: "(#131030) Recipient…"
     .replace(/\d{7,}/g, '***'); // This text is stored and logged: never a phone number or id.
   throw new WhatsAppApiError(`${error?.code ?? `HTTP ${res.status}`}: ${title}`);
+}
+
+const sentMessages = z
+  .object({ messages: z.array(z.object({ id: z.string() })).optional() })
+  .catch({});
+
+async function post(payload: Record<string, unknown>, timeoutMs: number) {
+  const body = JSON.stringify({ messaging_product: 'whatsapp', ...payload });
+  return sentMessages.parse(await graph(MESSAGES_URL, { method: 'POST', body }, timeoutMs));
+}
+
+const templateResponse = z.object({
+  id: z.string(),
+  status: z.string(),
+  rejected_reason: z.string().optional(),
+});
+
+/** Meta has more statuses (PAUSED, DISABLED, …): anything not approved or under review can't send. */
+function toReview(t: z.infer<typeof templateResponse>): TemplateReview {
+  if (t.status === 'APPROVED') return { id: t.id, status: 'APPROVED' };
+  if (t.status === 'PENDING' || t.status === 'IN_APPEAL') return { id: t.id, status: 'PENDING' };
+  const reason = t.rejected_reason && t.rejected_reason !== 'NONE' ? t.rejected_reason : t.status;
+  return { id: t.id, status: 'REJECTED', reason };
 }
 
 async function send(to: string, message: Record<string, unknown>): Promise<SendResult> {
@@ -108,5 +135,25 @@ export const liveWhatsApp: WhatsAppClient = {
       },
       RECEIPT_TIMEOUT_MS,
     );
+  },
+  async createTemplate(t) {
+    checkNewTemplate(t);
+    const body = JSON.stringify({
+      name: t.name,
+      language: t.lang,
+      category: 'MARKETING',
+      components: [
+        {
+          type: 'BODY',
+          text: t.body,
+          ...(t.examples.length && { example: { body_text: [t.examples] } }),
+        },
+      ],
+    });
+    return toReview(templateResponse.parse(await graph(TEMPLATES_URL, { method: 'POST', body })));
+  },
+  async getTemplate(id) {
+    const url = `${GRAPH_URL}/${encodeURIComponent(id)}?fields=id,status,rejected_reason`;
+    return toReview(templateResponse.parse(await graph(url, { method: 'GET' })));
   },
 };

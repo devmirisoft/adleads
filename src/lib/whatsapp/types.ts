@@ -6,6 +6,16 @@ export type SendResult = { waMessageId: string };
 export type Button = { id: string; title: string };
 export type ListRow = { id: string; title: string; description?: string };
 
+/** Meta's verdict on a template we submitted. `reason` (Meta's code, e.g. "INVALID_FORMAT") when not approved. */
+export type TemplateReview = {
+  id: string;
+  status: 'PENDING' | 'APPROVED' | 'REJECTED';
+  reason?: string;
+};
+
+/** A body-only template. `examples` are sample values for {{1}}, {{2}}… that Meta's reviewer sees. */
+export type NewTemplate = { name: string; lang: string; body: string; examples: string[] };
+
 export interface WhatsAppClient {
   sendText(to: string, text: string): Promise<SendResult>;
   /** 1–3 reply buttons. */
@@ -19,6 +29,10 @@ export interface WhatsAppClient {
    * until we reply or for 25 s, whichever comes first.
    */
   markRead(messageId: string, opts?: { typing?: boolean }): Promise<void>;
+  /** Submit a MARKETING template for Meta's review. */
+  createTemplate(t: NewTemplate): Promise<TemplateReview>;
+  /** Meta's current verdict on a template from createTemplate. */
+  getTemplate(id: string): Promise<TemplateReview>;
 }
 
 export const LIMITS = {
@@ -32,6 +46,7 @@ export const LIMITS = {
   rowTitle: 24,
   rowDescription: 72,
   rowId: 200,
+  templateBody: 1024,
 } as const;
 
 export class WhatsAppLimitError extends Error {
@@ -112,4 +127,18 @@ export function checkList({
 export function checkTemplate(name: string, lang: string) {
   check(/^[a-z0-9_]{1,512}$/.test(name), 'Template name must be lowercase letters, digits and _');
   check(/^[a-z]{2,3}(_[A-Z]{2})?$/.test(lang), 'Template language must look like "en" or "en_US"');
+}
+
+export function checkNewTemplate({ name, lang, body, examples }: NewTemplate) {
+  checkTemplate(name, lang);
+  check(
+    within(body, LIMITS.templateBody),
+    `Template body must be 1–${LIMITS.templateBody} characters`,
+  );
+  const slots = new Set(body.match(/\{\{\d+\}\}/g)).size;
+  check(slots === examples.length, `Give one example per placeholder (${slots})`);
+  check(
+    examples.every((e) => e.length > 0),
+    'Template examples must not be empty',
+  );
 }
