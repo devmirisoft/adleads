@@ -22,7 +22,7 @@ export async function runCronNow(name: CronName): Promise<ApiResult<string>> {
       const r = await runNudges();
       const o = await runWaitlistOffers();
       summary =
-        `Nudged ${r.nudged}, dropped ${r.dropped}${failures(r.failed)} · seat offers ${o.offered}, ` +
+        `Nudged ${r.nudged}, handed to staff ${r.handedOver}${failures(r.failed)} · seat offers ${o.offered}, ` +
         `expired ${o.expired}, staff flagged ${o.flagged}${failures(o.failed)}`;
     } else if (name === 'trials') {
       const r = await runTrialsCron();

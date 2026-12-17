@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Prisma } from '@/generated/prisma/client';
 import { runJobsNow } from '@/app/_jobs/handlers';
+import { runNudges } from '@/modules/bot';
 import { whatsapp } from '@/lib/whatsapp/client';
 import { recordWebhook } from '@/modules/jobs';
 import {
@@ -274,6 +275,29 @@ describe.skipIf(!hasTestDb)('bot engine', () => {
     await say({ kind: 'list', id: ids.batch.id, title: 'Evening Mon–Fri' });
     await say({ kind: 'button', id: 'confirm', title: 'Confirm' });
     expect((await lead()).status).toBe('TRIAL_ACTIVE');
+  });
+
+  it('24 h of silence flags the lead for staff once, without dropping them', async () => {
+    await startAndName();
+    const { id } = await lead();
+    const quietFor = (h: number) =>
+      db.lead.update({
+        where: { id },
+        data: { lastInboundAt: new Date(Date.now() - h * 3_600_000) },
+      });
+    await quietFor(25);
+    expect((await runNudges()).handedOver).toBe(1);
+    expect(await lead()).toMatchObject({ status: 'ASKING', needsHuman: true });
+
+    await db.lead.update({ where: { id }, data: { needsHuman: false } }); // staff clear it
+    expect((await runNudges()).handedOver).toBe(0);
+    expect((await lead()).needsHuman).toBe(false);
+
+    // They answer, then go quiet again: flagged again.
+    await say({ kind: 'list', id: ids.course.id, title: 'Spoken English' });
+    await quietFor(25);
+    expect((await runNudges()).handedOver).toBe(1);
+    expect((await lead()).needsHuman).toBe(true);
   });
 
   it('STOP opts out and the bot goes silent', async () => {
