@@ -4,6 +4,7 @@ export {
   getBotMessages,
   getMessage,
   getSetting,
+  isKeywordOn,
   updateSettings,
 } from './services/settings';
 export {

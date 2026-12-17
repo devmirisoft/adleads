@@ -21,7 +21,7 @@ import {
   type InboundMessage,
   type MessageBody,
 } from '@/modules/messaging';
-import { getMessage } from '@/modules/settings';
+import { getMessage, isKeywordOn } from '@/modules/settings';
 import type { AskOptions, BotStep, StepContext, StepKey } from '../types';
 import { replyOf } from '../utils';
 import { CHANGE_HINT, handOver, isUuid } from './shared';
@@ -107,12 +107,12 @@ async function handleKeyword(lead: Lead, msg: InboundMessage): Promise<boolean> 
     await publishInboxChanged(); // an opt-out or a new flag, after the goodbye already published
     return true;
   }
-  if (word === 'HELP' || word === 'AGENT') {
+  if ((word === 'HELP' || word === 'AGENT') && (await isKeywordOn(word))) {
     await handOver(lead);
     return true;
   }
   const back = GO_BACK[word];
-  if (back && CAN_GO_BACK.includes(lead.status)) {
+  if (back && CAN_GO_BACK.includes(lead.status) && (await isKeywordOn(word))) {
     await goBack(lead, back, word);
     return true;
   }
@@ -256,9 +256,10 @@ async function waitlisted(lead: Lead, msg: InboundMessage) {
   const offer = await currentOffer(lead.id);
   if (!offer) {
     await db.lead.update({ where: { id: lead.id }, data: { needsHuman: true } });
+    const hint = (await isKeywordOn('CHANGE')) ? `\n\n${CHANGE_HINT}` : '';
     await sendText(
       lead.id,
-      `Sorry, we don't have a seat held for you right now. Our team will follow up with you.\n\n${CHANGE_HINT}`,
+      `Sorry, we don't have a seat held for you right now. Our team will follow up with you.${hint}`,
       { sentBy: 'bot' },
     );
     return;

@@ -3,7 +3,7 @@ import { ADMIN_ONLY, CAN_ACT, requireUser } from '@/modules/auth';
 import { listAllBatches, listCourses } from '@/modules/batches';
 import { ExportButton, PageHeader } from '@/modules/core/components';
 import { flatParams } from '@/modules/core/utils';
-import { FollowUpsCard, listFollowUps } from '@/modules/followups';
+import { FollowUpsCard, listFollowUps, sendsRightAway } from '@/modules/followups';
 import {
   AGE_LABEL,
   ImportLeadsDialog,
@@ -50,6 +50,7 @@ export default async function LeadsPage({ searchParams }: PageProps<'/leads'>) {
         <FollowUpsCard
           age={filters.age}
           ageLabel={AGE_LABEL[filters.age]}
+          rightAway={sendsRightAway(filters.age)}
           stages={STAGE_OPTIONS}
           followUps={followUps}
           canEdit={ADMIN_ONLY.includes(user.role)}

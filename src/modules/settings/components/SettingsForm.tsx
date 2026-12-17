@@ -1,6 +1,6 @@
 'use client';
 
-import { useForm } from 'react-hook-form';
+import { Controller, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Loader2 } from 'lucide-react';
 import {
@@ -8,21 +8,54 @@ import {
   FormActions,
   FormField,
   Input,
+  Label,
   SectionCard,
+  Switch,
   toast,
 } from '@/modules/core/components';
 import {
+  KEYWORD_LIST,
+  KEYWORDS,
   settingsFormSchema,
   type AllSettings,
   type SettingsForm as Values,
 } from '../constants/keys';
 import { saveSettingsAction } from '../services/actions';
 
+type RowProps = {
+  id: string;
+  word: string;
+  does: string;
+  on: boolean;
+  onChange?: (on: boolean) => void;
+};
+
+function KeywordRow({ id, word, does, on, onChange }: RowProps) {
+  return (
+    <li className="flex items-start gap-3">
+      <Switch
+        id={id}
+        checked={on}
+        onCheckedChange={onChange}
+        disabled={!onChange}
+        aria-describedby={`${id}-help`}
+      />
+      <div className="flex flex-col gap-1">
+        <Label htmlFor={id}>{word}</Label>
+        <p id={`${id}-help`} className="text-xs text-muted-foreground">
+          {does}
+        </p>
+      </div>
+    </li>
+  );
+}
+
 /** General tab: typed inputs for every settings key. */
 export function SettingsForm({ settings }: { settings: AllSettings }) {
   const [first = 3, second = 22] = settings.nudge_after_hours;
   const {
     register,
+    control,
     handleSubmit,
     reset,
     formState: { errors, isSubmitting, isDirty },
@@ -34,6 +67,7 @@ export function SettingsForm({ settings }: { settings: AllSettings }) {
       payment_link_expiry_hours: settings.payment_link_expiry_hours,
       first_nudge_hours: first,
       second_nudge_hours: second,
+      keywords_off: settings.keywords_off,
     },
   });
   const num = { valueAsNumber: true } as const;
@@ -132,6 +166,40 @@ export function SettingsForm({ settings }: { settings: AllSettings }) {
             />
           </FormField>
         </div>
+      </SectionCard>
+      <SectionCard
+        title="Keywords"
+        description="Words a lead can send at any time. Turn one off and the bot reads it as a normal reply. RESTART and the CHANGE words only work until a seat is booked. If a bot message mentions a word you turn off, edit it on the Bot script page."
+      >
+        <Controller
+          control={control}
+          name="keywords_off"
+          render={({ field }) => (
+            <ul className="grid gap-4 sm:grid-cols-2">
+              <KeywordRow
+                id="k-stop"
+                word="STOP"
+                does="Unsubscribes the lead. Always on: WhatsApp requires a way to opt out."
+                on
+              />
+              {KEYWORD_LIST.map((word, i) => (
+                <KeywordRow
+                  key={word}
+                  id={`k-${i}`}
+                  word={word}
+                  does={KEYWORDS[word]}
+                  on={!field.value.includes(word)}
+                  onChange={(on) =>
+                    // Keep the list's order, so switching a word back on leaves the form clean.
+                    field.onChange(
+                      KEYWORD_LIST.filter((k) => (k === word ? !on : field.value.includes(k))),
+                    )
+                  }
+                />
+              ))}
+            </ul>
+          )}
+        />
       </SectionCard>
       <FormActions>
         <Button type="submit" disabled={isSubmitting || !isDirty}>

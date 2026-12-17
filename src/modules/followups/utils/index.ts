@@ -1,3 +1,4 @@
+import type { MetaReview } from '@/generated/prisma/enums';
 import {
   EVERY_UNIT_HOURS,
   EVERY_UNITS,
@@ -64,3 +65,47 @@ export function everyLabel(hours: number): string {
   const singular = unit.slice(0, -1);
   return every === 1 ? `Every ${singular}` : `Every ${every} ${unit}`;
 }
+
+/** 120 → "5 days", 24 → "1 day". */
+export function durationLabel(hours: number): string {
+  const { every, unit } = splitHours(hours);
+  return `${every} ${every === 1 ? unit.slice(0, -1) : unit}`;
+}
+
+/** "Every week" for one message; "3 messages over 5 days, then every week" for a sequence. */
+export function sequenceLabel(messages: { afterHours: number }[], everyHours: number): string {
+  const repeat = everyLabel(everyHours);
+  if (messages.length <= 1) return repeat;
+  const span = messages.slice(1).reduce((sum, m) => sum + m.afterHours, 0);
+  return `${messages.length} messages over ${durationLabel(span)}, then ${repeat.toLowerCase()}`;
+}
+
+const HOUR = 3_600_000;
+
+/**
+ * The message a lead is due now, or null. `sent` follow-ups so far set their place in the
+ * sequence: message 1 at once, each next one its `afterHours` after the previous send, then the
+ * last one again every `everyHours`.
+ */
+export function dueMessage<M extends { afterHours: number }>(
+  messages: readonly M[],
+  everyHours: number,
+  sent: number,
+  lastSentAt: Date | null,
+  at: Date,
+): M | null {
+  if (!messages.length) return null;
+  if (!sent || !lastSentAt) return messages[0];
+  const wait = sent < messages.length ? messages[sent].afterHours : everyHours;
+  if (at.getTime() - lastSentAt.getTime() < wait * HOUR) return null;
+  return messages[Math.min(sent, messages.length - 1)];
+}
+
+const REVIEW_RANK: Record<MetaReview, number> = { APPROVED: 0, PENDING: 1, REJECTED: 2 };
+
+/** The status that needs attention most across a sequence: REJECTED, then PENDING. */
+export const worstReview = (messages: { review: MetaReview }[]): MetaReview =>
+  messages.reduce<MetaReview>(
+    (worst, m) => (REVIEW_RANK[m.review] > REVIEW_RANK[worst] ? m.review : worst),
+    'APPROVED',
+  );

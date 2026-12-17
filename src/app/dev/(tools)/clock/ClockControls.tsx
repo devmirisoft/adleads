@@ -11,7 +11,8 @@ const CRONS: { name: CronName; label: string; schedule: string }[] = [
   {
     name: 'nudges',
     label: 'Run nudges and offers',
-    schedule: 'Every 30 min: re-ask at 3 h / 22 h, drop at 24 h, offer free seats to the waitlist',
+    schedule:
+      'Every 30 min: re-ask at 3 h / 22 h, flag for staff at 24 h, offer free seats to the waitlist',
   },
   {
     name: 'trials',

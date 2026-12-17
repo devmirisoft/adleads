@@ -5,7 +5,7 @@ import { formatDays, formatTime } from '@/modules/core/utils';
 import { bookableBatches } from '@/modules/enrollments';
 import { transition } from '@/modules/leads';
 import { sendList, sendText } from '@/modules/messaging';
-import { getMessage } from '@/modules/settings';
+import { getMessage, isKeywordOn } from '@/modules/settings';
 import type { BotStep } from '../../types';
 import { pickOption } from '../../utils';
 import { isUuid, saveAnswer, sendOptions, truncate, withPrefix } from '../shared';
@@ -57,7 +57,9 @@ export const batchStep: BotStep = {
       result: 'retry',
       reason: gone
         ? 'Sorry, that batch just closed. Please pick another one.'
-        : 'Please tap "Choose batch" and pick one from the list, or reply CHANGE to pick another course.',
+        : (await isKeywordOn('CHANGE'))
+          ? 'Please tap "Choose batch" and pick one from the list, or reply CHANGE to pick another course.'
+          : 'Please tap "Choose batch" and pick one from the list.',
     };
   },
 };
