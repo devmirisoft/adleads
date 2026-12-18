@@ -30,8 +30,15 @@ export async function requestPayment(enrollmentId: string, { actor }: { actor: A
   const at = await now();
   const fee = e.batch.course.feePaise;
 
+  // Same fee only: after a course change the old course's link is the wrong amount.
   let payment = await db.payment.findFirst({
-    where: { enrollmentId, method: 'RAZORPAY', status: 'CREATED', linkExpiresAt: { gt: at } },
+    where: {
+      enrollmentId,
+      method: 'RAZORPAY',
+      status: 'CREATED',
+      amountPaise: fee,
+      linkExpiresAt: { gt: at },
+    },
     orderBy: { createdAt: 'desc' },
   });
   if (!payment) {
@@ -73,5 +80,6 @@ export async function requestPayment(enrollmentId: string, { actor }: { actor: A
     },
     { sentBy: actor },
   );
+  await db.enrollment.update({ where: { id: enrollmentId }, data: { paymentRequestedAt: at } });
   return payment;
 }

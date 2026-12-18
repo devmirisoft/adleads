@@ -3,7 +3,7 @@ import { now } from '@/lib/clock';
 import { db } from '@/lib/db';
 import { publishInboxChanged } from '@/lib/realtime/client';
 import { getSetting } from '@/modules/settings';
-import { reaskCurrent } from './engine';
+import { autoBook, reaskCurrent } from './engine';
 
 const HOUR = 3_600_000;
 const HAND_OVER_AFTER_HOURS = 24; // the free-form window closes; only templates after this
@@ -15,8 +15,9 @@ const HANDED_OVER = 100;
 
 /**
  * Every 30 min: leads stuck mid-script get the pending question again at each
- * `nudge_after_hours` mark (default 3 h and 22 h after their last message). After 24 h they stay
- * ASKING (the client doesn't want them dropped) and are flagged for staff, once.
+ * `nudge_after_hours` mark (default 3 h and 22 h after their last message). A lead who already gave
+ * their name is booked at the first mark instead (autoBook: morning batch, trial link follows).
+ * After 24 h they stay ASKING (the client doesn't want them dropped) and are flagged for staff, once.
  */
 export async function runNudges() {
   const at = await now();
@@ -29,7 +30,7 @@ export async function runNudges() {
       remindersSent: { lt: HANDED_OVER },
     },
   });
-  const result = { nudged: 0, handedOver: 0, failed: [] as string[] };
+  const result = { nudged: 0, booked: 0, handedOver: 0, failed: [] as string[] };
   for (const lead of stuck) {
     const hours = (at.getTime() - lead.lastInboundAt!.getTime()) / HOUR;
     try {
@@ -44,8 +45,12 @@ export async function runNudges() {
           where: { id: lead.id },
           data: { remindersSent: { increment: 1 } },
         });
-        await reaskCurrent(lead, { prefix: 'Just checking in!', sentBy: 'cron' });
-        result.nudged++;
+        if (lead.remindersSent === 0 && lead.name && (await autoBook(lead))) {
+          result.booked++;
+        } else {
+          await reaskCurrent(lead, { prefix: 'Just checking in!', sentBy: 'cron' });
+          result.nudged++;
+        }
       }
     } catch (e) {
       result.failed.push(`${lead.id}: ${e instanceof Error ? e.message : String(e)}`);

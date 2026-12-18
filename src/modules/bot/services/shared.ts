@@ -1,8 +1,9 @@
 import 'server-only';
 import { db } from '@/lib/db';
 import { publishInboxChanged } from '@/lib/realtime/client';
+import { listableCourses } from '@/modules/enrollments';
 import { sendText, type MessageBody } from '@/modules/messaging';
-import { getMessage } from '@/modules/settings';
+import { getMessage, getSetting } from '@/modules/settings';
 import type { AskOptions, StepContext } from '../types';
 
 /** Postgres rejects non-UUID text in uuid columns, so check user-supplied ids before querying. */
@@ -40,6 +41,22 @@ export async function saveAnswer(
     create: { leadId, questionKey, answerValue: value, answerLabel: label },
     update: { answerValue: value, answerLabel: label, answeredAt: new Date() },
   });
+}
+
+/**
+ * The course to book: the one the lead picked, else the default course from Settings, else the
+ * first listed course. Saved on the lead, so later steps and staff see it.
+ */
+export async function courseFor(lead: { id: string; courseId: string | null }) {
+  if (lead.courseId) return lead.courseId;
+  const setting = await getSetting('default_course_id');
+  const course =
+    (setting && (await db.course.findFirst({ where: { id: setting, isActive: true } }))) ||
+    (await listableCourses())[0];
+  if (!course) return null;
+  await db.lead.update({ where: { id: lead.id }, data: { courseId: course.id } });
+  lead.courseId = course.id;
+  return course.id;
 }
 
 /** Until a seat is booked the lead can go back and choose again (the CHANGE keyword in the engine). */

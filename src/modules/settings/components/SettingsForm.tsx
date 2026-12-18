@@ -10,6 +10,11 @@ import {
   Input,
   Label,
   SectionCard,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
   Switch,
   toast,
 } from '@/modules/core/components';
@@ -50,8 +55,17 @@ function KeywordRow({ id, word, does, on, onChange }: RowProps) {
   );
 }
 
+/** "Default course": the first listed course when none is picked. */
+const FIRST = 'first';
+
 /** General tab: typed inputs for every settings key. */
-export function SettingsForm({ settings }: { settings: AllSettings }) {
+export function SettingsForm({
+  settings,
+  courses,
+}: {
+  settings: AllSettings;
+  courses: { id: string; name: string }[];
+}) {
   const [first = 3, second = 22] = settings.nudge_after_hours;
   const {
     register,
@@ -63,7 +77,8 @@ export function SettingsForm({ settings }: { settings: AllSettings }) {
     resolver: zodResolver(settingsFormSchema),
     defaultValues: {
       default_trial_days: settings.default_trial_days,
-      reminder_days_before: settings.reminder_days_before,
+      default_course_id: settings.default_course_id,
+      payment_link_interval_days: settings.payment_link_interval_days,
       payment_link_expiry_hours: settings.payment_link_expiry_hours,
       first_nudge_hours: first,
       second_nudge_hours: second,
@@ -100,18 +115,19 @@ export function SettingsForm({ settings }: { settings: AllSettings }) {
             />
           </FormField>
           <FormField
-            id="s-remind"
-            label="Send payment link (days before trial ends)"
+            id="s-interval"
+            label="Days between payment links"
             required
-            error={errors.reminder_days_before?.message}
+            help="The first goes 24 h after the trial link, then one every this many days until paid"
+            error={errors.payment_link_interval_days?.message}
           >
             <Input
-              id="s-remind"
+              id="s-interval"
               type="number"
-              min={0}
-              max={14}
-              aria-invalid={!!errors.reminder_days_before}
-              {...register('reminder_days_before', num)}
+              min={1}
+              max={30}
+              aria-invalid={!!errors.payment_link_interval_days}
+              {...register('payment_link_interval_days', num)}
             />
           </FormField>
           <FormField
@@ -133,6 +149,35 @@ export function SettingsForm({ settings }: { settings: AllSettings }) {
       </SectionCard>
       <SectionCard title="Bot" description="The bot's messages are edited on the Bot script page.">
         <div className="grid gap-4 sm:grid-cols-2">
+          <FormField
+            id="s-course"
+            label="Default course"
+            help="Booked when the course question is switched off. Leads pick their course on trial day 7."
+          >
+            <Controller
+              control={control}
+              name="default_course_id"
+              render={({ field }) => (
+                <Select
+                  value={field.value ?? FIRST}
+                  onValueChange={(v) => field.onChange(v === FIRST ? null : v)}
+                >
+                  <SelectTrigger id="s-course" className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={FIRST}>First course in the list</SelectItem>
+                    {courses.map((c) => (
+                      <SelectItem key={c.id} value={c.id}>
+                        {c.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
+            />
+          </FormField>
+          <div className="hidden sm:block" />
           <FormField
             id="s-nudge1"
             label="First reminder (hours of silence)"

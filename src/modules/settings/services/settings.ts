@@ -1,5 +1,5 @@
 import 'server-only';
-import type { Prisma } from '@/generated/prisma/client';
+import { Prisma } from '@/generated/prisma/client';
 import { db, type Tx } from '@/lib/db';
 import {
   SETTINGS,
@@ -42,8 +42,10 @@ export async function isKeywordOn(word: string) {
 
 export async function updateSettings(input: SettingsForm) {
   const { first_nudge_hours, second_nudge_hours, ...rest } = settingsFormSchema.parse(input);
-  const values: Record<SettingKey, Prisma.InputJsonValue> = {
-    ...rest,
+  const { default_course_id, ...others } = rest;
+  const values: Record<SettingKey, Prisma.InputJsonValue | typeof Prisma.JsonNull> = {
+    ...others,
+    default_course_id: default_course_id ?? Prisma.JsonNull, // JSON null: no default course
     nudge_after_hours: [first_nudge_hours, second_nudge_hours],
   };
   await db.$transaction(
@@ -72,5 +74,9 @@ export async function getBotMessages(): Promise<Record<BotMessageKey, string>> {
 
 export async function saveBotMessage(input: BotMessageInput) {
   const { key, text } = botMessageSchema.parse(input);
-  await db.setting.upsert({ where: { key }, create: { key, value: text }, update: { value: text } });
+  await db.setting.upsert({
+    where: { key },
+    create: { key, value: text },
+    update: { value: text },
+  });
 }

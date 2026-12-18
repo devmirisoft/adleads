@@ -60,6 +60,14 @@ export const TEMPLATES = {
     preview: (v) => `Good news ${v.name}! A seat opened up in ${v.batch}. Tap below to book it.`,
     buttons: [{ id: 'book_seat', title: 'Book my seat' }],
   }),
+  /** Trial day 7, when the lead never picked a course. The button gets the course list. */
+  course_question: template({
+    vars: z.object({ name: s }),
+    params: (v) => [v.name],
+    preview: (v) =>
+      `Hi ${v.name}, which course would you like to continue with? Tap below to see the options.`,
+    buttons: [{ id: 'choose_course', title: 'Choose course' }],
+  }),
 };
 
 export type TemplateName = keyof typeof TEMPLATES;

@@ -21,7 +21,10 @@ export const SETTINGS = {
   /** Keywords turned off on the Settings page. */
   keywords_off: { schema: z.array(z.enum(KEYWORD_LIST)), default: [] as Keyword[] },
   default_trial_days: { schema: z.number().int().min(1).max(30), default: 3 },
-  reminder_days_before: { schema: z.number().int().min(0).max(14), default: 2 },
+  /** The course the bot books when the course question is off (null: the first listed course). */
+  default_course_id: { schema: z.uuid().nullable(), default: null as string | null },
+  /** Days between payment links, after the first one 24 h after the trial link. */
+  payment_link_interval_days: { schema: z.number().int().min(1).max(30), default: 2 },
   payment_link_expiry_hours: { schema: z.number().int().min(1).max(720), default: 72 },
   nudge_after_hours: {
     schema: z.array(z.number().int().min(1).max(23)).max(2),
@@ -44,7 +47,8 @@ const whole = (label: string, min: number, max: number) =>
 export const settingsFormSchema = z
   .object({
     default_trial_days: whole('the trial length', 1, 30),
-    reminder_days_before: whole('days', 0, 14),
+    default_course_id: z.uuid().nullable(),
+    payment_link_interval_days: whole('days', 1, 30),
     payment_link_expiry_hours: whole('hours', 1, 720),
     first_nudge_hours: whole('hours', 1, 23),
     second_nudge_hours: whole('hours', 1, 23),

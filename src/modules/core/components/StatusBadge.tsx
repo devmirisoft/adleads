@@ -48,6 +48,8 @@ const STATUS = {
   // Lead flags (inbox / lists)
   NEEDS_HUMAN: { label: 'Needs a human', tone: 'warning' },
   UNREAD: { label: 'Unread', tone: 'info' },
+  // Lead delivery (the "Delivered" switch); delivered reuses the message one above
+  NOT_DELIVERED: { label: 'Not delivered', tone: 'neutral' },
   // Staff accounts, follow-ups
   ACTIVE: { label: 'Active', tone: 'success' },
   INACTIVE: { label: 'Inactive', tone: 'neutral' },

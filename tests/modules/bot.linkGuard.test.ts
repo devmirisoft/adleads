@@ -36,7 +36,7 @@ describe.skipIf(!hasTestDb)('class links with fake payment links behind live Wha
     await say(PHONE, { kind: 'text', text: 'Hi' });
     await say(PHONE, { kind: 'text', text: 'Rahul Sharma' });
     await say(PHONE, { kind: 'list', id: ids.course.id, title: 'Spoken English' });
-    await say(PHONE, { kind: 'list', id: ids.batch.id, title: 'Evening Mon–Fri' });
+    await say(PHONE, { kind: 'button', id: 'evening', title: 'Evening' });
     await say(PHONE, { kind: 'button', id: 'confirm', title: 'Confirm' });
     return db.lead.findUniqueOrThrow({ where: { phoneE164: PHONE } });
   }
@@ -142,7 +142,6 @@ describe.skipIf(!hasTestDb)('class links with fake payment links behind live Wha
       await db.enrollment.update({ where: { id: enrollmentId }, data: { trialEnd: new Date() } }); // due now
       const res = await runTrialsCron();
 
-      expect(res.paymentRequests).toEqual({ done: 0, failed: [] });
       expect(res.lastDayReminders).toEqual({ done: 0, failed: [] });
       expect(await db.payment.count()).toBe(0);
       expect((await leadRow(lead.id)).status).toBe('TRIAL_ACTIVE');

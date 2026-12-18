@@ -48,7 +48,6 @@ export default async function ScriptPage() {
               preview={q.key === 'course' || q.key === 'batch' ? preview[q.key] : undefined}
             />
           ))}
-          {message('msg_seat_booked')}
           {message('msg_trial_link')}
           {message('msg_invite')}
           {message('msg_paid_link')}

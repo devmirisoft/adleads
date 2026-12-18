@@ -203,6 +203,8 @@ model Lead {
   assignedToId    String?    @map("assigned_to_id") @db.Uuid
   /// Set when staff tick "Called" on the leads list; null = not called yet.
   calledAt        DateTime?  @map("called_at")
+  /// Set when staff tick "Delivered" on the lead page; null = not delivered.
+  deliveredAt     DateTime?  @map("delivered_at")
   notes           String?
   createdAt       DateTime   @default(now()) @map("created_at")
   updatedAt       DateTime   @updatedAt @map("updated_at")
@@ -304,6 +306,10 @@ model Enrollment {
   cancelReason     String?          @map("cancel_reason")
   /// Day number (trial start = day 1) of the last course link queued for this enrollment. 0 = none yet.
   lastLinkDay      Int              @default(0) @map("last_link_day")
+  /// Last payment link sent (bot or staff): the schedule sends the next one N days after it.
+  paymentRequestedAt DateTime?      @map("payment_requested_at")
+  /// The day-7 course question went out.
+  courseAskedAt    DateTime?        @map("course_asked_at")
   createdAt        DateTime         @default(now()) @map("created_at")
   updatedAt        DateTime         @updatedAt @map("updated_at")
 

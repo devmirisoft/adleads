@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { jobHandlers } from '@/app/_jobs/handlers';
-import { setDevNowOffsetDays } from '@/lib/clock';
+import { now, setDevNowOffsetDays } from '@/lib/clock';
 import { addDays, istDate } from '@/modules/core/utils';
 import { linkIndexForDay } from '@/modules/enrollments';
-import { inviteLink } from '@/modules/enrollments/services/sendTrialLink';
+import { inviteAt, inviteLink } from '@/modules/enrollments/services/sendTrialLink';
 import { runDue } from '@/modules/jobs';
 import { runCourseLinks } from '@/modules/payments';
 import { db, hasTestDb, makeLead, resetDb, seedBasics } from '../helpers/db';
@@ -42,6 +42,19 @@ describe('inviteLink', () => {
     expect(join.searchParams.get('text')).toBe(
       "Hi, Rahul invited me. I'd like to join a free trial",
     );
+  });
+});
+
+describe('inviteAt', () => {
+  const ist = (iso: string) => new Date(`${iso}+05:30`);
+  const morning = { startTime: '07:00', endTime: '08:00' };
+  const evening = { startTime: '19:00', endTime: '20:00' };
+  it('morning batch: once that day’s class ends, or now if it has', () => {
+    expect(inviteAt(morning, ist('2026-12-18T06:00:00'))).toEqual(ist('2026-12-18T08:00:00'));
+    expect(inviteAt(morning, ist('2026-12-18T09:30:00'))).toEqual(ist('2026-12-18T09:30:00'));
+  });
+  it('evening batch: 9 AM the next day', () => {
+    expect(inviteAt(evening, ist('2026-12-18T21:00:00'))).toEqual(ist('2026-12-19T09:00:00'));
   });
 });
 
@@ -113,22 +126,40 @@ describe.skipIf(!hasTestDb)('runCourseLinks', () => {
     expect(JSON.stringify(m?.body)).toContain(LINKS[0]);
   });
 
-  it('after the last link, an unpaid trial gets its payment link; a paid one does not', async () => {
-    const trial = await enrolled(3); // day 4 = last link
-    const paid = await enrolled(3, 'PAID');
+  it('payment links: 24 h after the trial link, then every N days, until paid', async () => {
+    const at = await now();
+    const hoursAgo = (h: number) => new Date(at.getTime() - h * 3_600_000);
+    const due = await enrolled(1);
+    const tooSoon = await enrolled(0);
+    const paid = await enrolled(1, 'PAID');
+    await db.enrollment.updateMany({
+      where: { id: { in: [due.e.id, paid.e.id] } },
+      data: { linkSentAt: hoursAgo(25) },
+    });
+    await db.enrollment.update({ where: { id: tooSoon.e.id }, data: { linkSentAt: hoursAgo(2) } });
 
-    const res = await runCourseLinks();
-    expect(res.courseLinks).toBe(2);
-    expect(res.paymentReminders).toEqual({ done: 1, failed: [] });
-
-    expect((await db.lead.findUniqueOrThrow({ where: { id: trial.lead.id } })).status).toBe(
-      'PAYMENT_PENDING',
-    );
+    expect((await runCourseLinks()).paymentLinks).toEqual({ done: 1, failed: [] });
+    const lead = await db.lead.findUniqueOrThrow({ where: { id: due.lead.id } });
+    expect(lead.status).toBe('PAYMENT_PENDING');
     const reminders = await db.message.findMany({
       where: { templateName: 'trial_payment_reminder' },
     });
-    expect(reminders.map((r) => r.leadId)).toEqual([trial.lead.id]);
-    expect(await db.payment.count({ where: { enrollmentId: paid.e.id } })).toBe(0);
+    expect(reminders.map((r) => r.leadId)).toEqual([due.lead.id]);
+
+    // Not again until the interval (default 2 days) has passed since the last one.
+    expect((await runCourseLinks()).paymentLinks.done).toBe(0);
+    await db.enrollment.update({
+      where: { id: due.e.id },
+      data: { paymentRequestedAt: hoursAgo(49) },
+    });
+    expect((await runCourseLinks()).paymentLinks.done).toBe(1);
+
+    // Paid: no more.
+    await db.enrollment.update({
+      where: { id: due.e.id },
+      data: { status: 'PAID', paymentRequestedAt: hoursAgo(49) },
+    });
+    expect((await runCourseLinks()).paymentLinks.done).toBe(0);
   });
 
   it('skips days between links, leads past the last link, and anything before 08:00 IST', async () => {

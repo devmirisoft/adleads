@@ -2,7 +2,9 @@ import { readFileSync } from 'node:fs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Prisma } from '@/generated/prisma/client';
 import { runJobsNow } from '@/app/_jobs/handlers';
-import { runNudges } from '@/modules/bot';
+import { now } from '@/lib/clock';
+import { askCourseOnDay7, runNudges } from '@/modules/bot';
+import { addDays, istDate } from '@/modules/core/utils';
 import { whatsapp } from '@/lib/whatsapp/client';
 import { recordWebhook } from '@/modules/jobs';
 import {
@@ -53,7 +55,7 @@ describe.skipIf(!hasTestDb)('bot engine', () => {
     ids = await seedBasics();
   });
 
-  it('happy path: Hi → name → course → batch → Confirm → trial link', async () => {
+  it('full script: Hi → name → course → Evening → Confirm → trial link', async () => {
     await deliver(fixture('text_with_referral'));
     let l = await lead();
     expect(l).toMatchObject({
@@ -73,15 +75,10 @@ describe.skipIf(!hasTestDb)('bot engine', () => {
     expect((await lastOut()).rows?.map((r) => r.id)).toEqual([ids.course.id]);
 
     await say({ kind: 'list', id: ids.course.id, title: 'Spoken English' });
-    expect((await lastOut()).rows).toEqual([
-      {
-        id: ids.batch.id,
-        title: 'Evening Mon–Fri',
-        description: 'Mon–Fri · 7:00 PM',
-      },
-    ]);
+    // Only an evening batch is open, so only the Evening button.
+    expect((await lastOut()).buttons).toEqual([{ id: 'evening', title: 'Evening' }]);
 
-    await say({ kind: 'list', id: ids.batch.id, title: 'Evening Mon–Fri' });
+    await say({ kind: 'button', id: 'evening', title: 'Evening' });
     expect((await lastOut()).buttons?.map((b) => b.id)).toEqual(['confirm', 'change']);
 
     await say({ kind: 'button', id: 'confirm', title: 'Confirm' });
@@ -207,23 +204,23 @@ describe.skipIf(!hasTestDb)('bot engine', () => {
     expect((await lastOut()).button).toBe('Choose course');
   });
 
-  it('typed answers work: course and batch by name or number, "ok" to confirm', async () => {
+  it('typed answers work: course by name, "evening batch", "ok" to confirm', async () => {
     await startAndName();
     await say({ kind: 'text', text: 'spoken english please' });
-    expect((await lastOut()).button).toBe('Choose batch');
-    await say({ kind: 'text', text: '1' });
+    expect((await lastOut()).buttons?.map((b) => b.id)).toEqual(['evening']);
+    await say({ kind: 'text', text: 'evening batch' });
     expect((await lastOut()).buttons?.map((b) => b.id)).toEqual(['confirm', 'change']);
     await say({ kind: 'text', text: 'ok' });
     expect((await lead()).status).toBe('TRIAL_ACTIVE');
   });
 
-  it('CHANGE BATCH goes back to the batch list, keeping the course', async () => {
+  it('CHANGE BATCH goes back to the time buttons, keeping the course', async () => {
     await startAndName();
     await say({ kind: 'list', id: ids.course.id, title: 'Spoken English' });
-    await say({ kind: 'list', id: ids.batch.id, title: 'Evening Mon–Fri' });
+    await say({ kind: 'button', id: 'evening', title: 'Evening' });
     await say({ kind: 'text', text: 'change batch' });
     const out = await lastOut();
-    expect(out.button).toBe('Choose batch');
+    expect(out.buttons?.map((b) => b.id)).toEqual(['evening']);
     expect(out.text).toMatch(/^No problem, let’s change that/);
   });
 
@@ -257,7 +254,7 @@ describe.skipIf(!hasTestDb)('bot engine', () => {
 
     await say({ kind: 'list', id: ids.course.id, title: 'Spoken English' });
     await say({ kind: 'text', text: 'change batch' });
-    expect((await lastOut()).text).toMatch(/^Please tap "Choose batch"/); // a wrong batch answer
+    expect((await lastOut()).text).toMatch(/^Please tap Evening\./); // a wrong time answer
 
     await say({ kind: 'text', text: 'AGENT' }); // still on
     expect((await lead()).needsHuman).toBe(true);
@@ -266,13 +263,13 @@ describe.skipIf(!hasTestDb)('bot engine', () => {
   it('Change at confirm loops back to the course list', async () => {
     await startAndName();
     await say({ kind: 'list', id: ids.course.id, title: 'Spoken English' });
-    await say({ kind: 'list', id: ids.batch.id, title: 'Evening Mon–Fri' });
+    await say({ kind: 'button', id: 'evening', title: 'Evening' });
     await say({ kind: 'button', id: 'change', title: 'Change' });
     expect((await lastOut()).button).toBe('Choose course');
     expect((await lead()).currentStep).toBe(2);
 
     await say({ kind: 'list', id: ids.course.id, title: 'Spoken English' });
-    await say({ kind: 'list', id: ids.batch.id, title: 'Evening Mon–Fri' });
+    await say({ kind: 'button', id: 'evening', title: 'Evening' });
     await say({ kind: 'button', id: 'confirm', title: 'Confirm' });
     expect((await lead()).status).toBe('TRIAL_ACTIVE');
   });
@@ -415,7 +412,7 @@ describe.skipIf(!hasTestDb)('bot engine', () => {
       });
 
       await say({ kind: 'text', text: 'python' });
-      await say({ kind: 'text', text: 'Python Weekend' });
+      await say({ kind: 'text', text: 'morning' });
       await say({ kind: 'button', id: 'confirm', title: 'Confirm' });
       expect(await lead()).toMatchObject({ status: 'TRIAL_ACTIVE', courseId: python.course.id });
     });
@@ -430,7 +427,7 @@ describe.skipIf(!hasTestDb)('bot engine', () => {
       const python = await otherCourse();
       await startAndName();
       await say({ kind: 'list', id: ids.course.id, title: 'Spoken English' });
-      await say({ kind: 'list', id: ids.batch.id, title: 'Evening Mon–Fri' });
+      await say({ kind: 'button', id: 'evening', title: 'Evening' });
       await say({ kind: 'button', id: 'change', title: 'Change' });
       await say({ kind: 'list', id: python.course.id, title: 'Python Basics' });
       await batchClosesMidPick(python.batch.id);
@@ -476,7 +473,7 @@ describe.skipIf(!hasTestDb)('bot age question', () => {
     expect((await lastOut()).button).toBe('Choose course');
 
     await say({ kind: 'text', text: '1' });
-    await say({ kind: 'text', text: '1' });
+    await say({ kind: 'text', text: 'evening' });
     expect((await lastOut()).text).toContain('Name: Heena\nAge: 29\n');
   });
 
@@ -498,5 +495,146 @@ describe.skipIf(!hasTestDb)('bot age question', () => {
       'Please reply with your age as a number, like 32.\n\nHow old are you?',
     );
     expect(await age()).toBeUndefined();
+  });
+});
+
+describe.skipIf(!hasTestDb)('short script: course and confirm off (production)', () => {
+  let ids: Awaited<ReturnType<typeof seedBasics>>;
+  beforeEach(async () => {
+    await resetDb();
+    ids = await seedBasics({ short: true });
+  });
+  const EVENING = { kind: 'button', id: 'evening', title: 'Evening' } as const;
+  const quietFor = async (h: number) =>
+    db.lead.update({
+      where: { phoneE164: PHONE },
+      data: { lastInboundAt: new Date(Date.now() - h * 3_600_000) },
+    });
+  /** A second course with a morning batch. */
+  async function python() {
+    const course = await db.course.create({
+      data: { name: 'Python Basics', description: 'Start coding', feePaise: 100, sortOrder: 2 },
+    });
+    const batch = await db.batch.create({
+      data: {
+        courseId: course.id,
+        name: 'Python Mornings',
+        daysOfWeek: [1, 2, 3, 4, 5],
+        startTime: '10:00',
+        endTime: '11:00',
+        startDate: new Date('2026-01-01'),
+        endDate: new Date('2099-12-31'),
+        trialLink: 'https://zoom.example/j/py',
+      },
+    });
+    return { course, batch };
+  }
+
+  it('Hi → name → Morning / Evening → trial link, with no "seat booked" message', async () => {
+    await db.batch.create({
+      data: {
+        courseId: ids.course.id,
+        name: 'Morning Mon–Fri',
+        daysOfWeek: [1, 2, 3, 4, 5],
+        startTime: '07:00',
+        endTime: '08:00',
+        startDate: new Date('2026-01-01'),
+        endDate: new Date('2099-12-31'),
+        trialLink: TRIAL_LINK,
+      },
+    });
+    await startAndName();
+    expect((await lastOut()).buttons).toEqual([
+      { id: 'morning', title: 'Morning' },
+      { id: 'evening', title: 'Evening' },
+    ]);
+    expect((await lead()).courseId).toBe(ids.course.id); // the default course
+
+    await say(EVENING);
+    const l = await lead();
+    expect(l.status).toBe('TRIAL_ACTIVE');
+    const e = await db.enrollment.findFirstOrThrow({ where: { leadId: l.id } });
+    expect(e.batchId).toBe(ids.batch.id);
+    const outs = await db.message.findMany({
+      where: { leadId: l.id, direction: 'OUT' },
+      orderBy: { createdAt: 'asc' },
+    });
+    expect(outs.map((m) => (m.body as MessageBody).text).slice(-2)).toEqual([
+      expect.stringContaining('Which time suits you?'),
+      expect.stringContaining(TRIAL_LINK),
+    ]);
+    // Invite a friend waits for the next morning (an evening batch).
+    const invite = await db.job.findFirstOrThrow({ where: { type: 'sendInvite' } });
+    expect(invite.runAt.getTime()).toBeGreaterThan(Date.now());
+  });
+
+  it('books the default course from Settings', async () => {
+    const py = await python();
+    await db.setting.create({ data: { key: 'default_course_id', value: py.course.id } });
+    await startAndName();
+    expect((await lastOut()).buttons?.map((b) => b.id)).toEqual(['morning']);
+    expect((await lead()).courseId).toBe(py.course.id);
+  });
+
+  it('CHANGE asks the time again', async () => {
+    await startAndName();
+    await say({ kind: 'text', text: 'change' });
+    const out = await lastOut();
+    expect(out.text).toMatch(/^No problem, let’s change that/);
+    expect(out.buttons?.map((b) => b.id)).toEqual(['evening']);
+  });
+
+  it('quiet after the name: booked anyway at the first reminder', async () => {
+    await startAndName();
+    await quietFor(4);
+    expect(await runNudges()).toMatchObject({ booked: 1, nudged: 0 });
+    await runJobsNow();
+    expect((await lead()).status).toBe('TRIAL_ACTIVE');
+    expect((await lastOut()).text).toContain(TRIAL_LINK);
+  });
+
+  it('quiet before giving a name: only reminded', async () => {
+    await deliver(fixture('text_with_referral'));
+    await quietFor(4);
+    expect(await runNudges()).toMatchObject({ booked: 0, nudged: 1 });
+    expect((await lead()).status).toBe('ASKING');
+  });
+
+  describe('trial day 7', () => {
+    async function onDay7() {
+      await startAndName();
+      await say(EVENING);
+      const today = istDate(await now());
+      await db.enrollment.updateMany({ data: { trialStart: addDays(today, -6) } });
+    }
+
+    it('asks for the course once; picking another moves the trial to its batch', async () => {
+      const py = await python();
+      await onDay7();
+      expect((await askCourseOnDay7()).asked).toBe(1);
+      expect((await lastOut()).button).toBe('Choose course'); // the window is open: the list
+      expect((await askCourseOnDay7()).asked).toBe(0);
+
+      await say({ kind: 'list', id: py.course.id, title: 'Python Basics' });
+      const l = await lead();
+      expect(l.courseId).toBe(py.course.id);
+      const e = await db.enrollment.findFirstOrThrow({ where: { leadId: l.id } });
+      expect(e.batchId).toBe(py.batch.id);
+      expect((await lastOut()).text).toContain('https://zoom.example/j/py');
+    });
+
+    it('outside the window: the template, whose button gets the list', async () => {
+      await onDay7();
+      await quietFor(48);
+      await askCourseOnDay7();
+      const m = await db.message.findFirstOrThrow({
+        where: { lead: { phoneE164: PHONE }, direction: 'OUT' },
+        orderBy: { createdAt: 'desc' },
+      });
+      expect(m.templateName).toBe('course_question');
+
+      await say({ kind: 'button', id: 'choose_course', title: 'Choose course' });
+      expect((await lastOut()).button).toBe('Choose course');
+    });
   });
 });

@@ -2,7 +2,7 @@ import 'server-only';
 import { db } from '@/lib/db';
 import { bookableBatches, listableCourses } from '@/modules/enrollments';
 import { questionUpdateSchema, type QuestionUpdate } from '../types';
-import { batchList } from './steps/batch';
+import { slotDescription, timeSlots } from './steps/batch';
 import { courseList } from './steps/course';
 
 export function listQuestions() {
@@ -19,10 +19,8 @@ export async function updateQuestion(id: string, input: QuestionUpdate) {
     where: { id },
     include: { options: true },
   });
-  if (!q.isActive && !['age', 'confirm'].includes(current.key)) {
-    throw new Error(
-      'Name, course and batch are needed to book a trial — only the age and confirm steps can be switched off.',
-    );
+  if (!q.isActive && ['name', 'batch'].includes(current.key)) {
+    throw new Error('The name and batch questions are needed to book a trial, so they stay on.');
   }
   const labels = q.options.map((o) => o.label.toLowerCase());
   if (new Set(labels).size !== labels.length) throw new Error('Option labels must be different.');
@@ -40,20 +38,23 @@ export type OptionsPreview = {
 };
 
 /**
- * The lists the course and batch questions would send right now, built by the same code the bot
- * uses. Batches depend on the course picked, so there's one group per course.
+ * What the course and batch questions would send right now, built by the same code the bot uses.
+ * The Morning / Evening buttons depend on the course, so there's one group per course.
  */
 export async function scriptPreview(): Promise<Record<'course' | 'batch', OptionsPreview>> {
   const courses = await listableCourses();
   const batches = await Promise.all(courses.map((c) => bookableBatches(c.id)));
   const { button, rows } = courseList(courses);
   return {
-    course: { button, groups: courses.length ? [{ rows }] : [] },
+    course: { button: `a “${button}” list`, groups: courses.length ? [{ rows }] : [] },
     batch: {
-      button: batchList([]).button,
+      button: 'Morning and Evening buttons',
       groups: courses.map((c, i) => ({
-        heading: `If they pick ${c.name}`,
-        rows: batchList(batches[i]).rows,
+        heading: `In ${c.name}`,
+        rows: timeSlots(batches[i]).map((s) => ({
+          title: s.title,
+          description: slotDescription(s.batch),
+        })),
       })),
     },
   };

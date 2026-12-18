@@ -1,5 +1,6 @@
 // Public API of this module — import from '@/modules/bot' only. Nothing but the app layer imports bot.
 export { handleInbound } from './services/engine';
+export { askCourseOnDay7 } from './services/courseQuestion';
 export { runNudges } from './services/nudges';
 export {
   listQuestions,

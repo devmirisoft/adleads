@@ -4,10 +4,11 @@ import { now } from '@/lib/clock';
 import { paymentLinksAreFake } from '@/lib/config';
 import { db } from '@/lib/db';
 import { publishInboxChanged } from '@/lib/realtime/client';
+import { isMorning } from '@/modules/core/utils';
 import {
   assignSeat,
+  bookableBatches,
   currentOffer,
-  firstName,
   leaveWaitlist,
   trialLinkAvailable,
   type AssignResult,
@@ -24,7 +25,8 @@ import {
 import { getMessage, isKeywordOn } from '@/modules/settings';
 import type { AskOptions, BotStep, StepContext, StepKey } from '../types';
 import { replyOf } from '../utils';
-import { CHANGE_HINT, handOver, isUuid } from './shared';
+import { answerCourseQuestion } from './courseQuestion';
+import { CHANGE_HINT, courseFor, handOver, isUuid, saveAnswer } from './shared';
 import { ageStep } from './steps/age';
 import { batchStep } from './steps/batch';
 import { confirmStep } from './steps/confirm';
@@ -82,6 +84,7 @@ export async function handleInbound(msg: InboundMessage): Promise<void> {
     case 'QUALIFIED':
       return handOver(lead, await getMessage('msg_link_coming'));
     default:
+      if (await answerCourseQuestion(lead, msg)) return;
       return contextualReply(lead, msg);
   }
 }
@@ -135,14 +138,19 @@ async function goBack(lead: Lead, step: StepKey, word: string) {
   if (lead.status === 'WAITLISTED') await leaveWaitlist(lead.id, opts);
   else if (lead.status !== 'ASKING') await transition(lead.id, 'ASKING', opts);
 
-  // Earlier answers first: no batch list without a course, no course without a name.
-  const key = step === 'batch' && !lead.courseId ? 'course' : step;
+  // Earlier answers first: a name before anything else, a course (when it's asked) before a time.
+  // With the course question off, "change course" means picking the time again.
   const script = await loadScript();
-  const question =
-    script.find((q) => q.key === (key === 'course' && !lead.name ? 'name' : key)) ?? script[0];
+  const asked = (k: StepKey) => script.some((q) => q.key === k);
+  let key = step;
+  if (key === 'batch' && !lead.courseId && asked('course')) key = 'course';
+  if (key === 'course' && !asked('course')) key = 'batch';
+  if (key !== 'name' && !lead.name) key = 'name';
+  const question = script.find((q) => q.key === key) ?? script[0];
   if (!question) return handOver(lead);
   await askQuestion(await reload(lead.id), question, {
-    prefix: word === 'RESTART' ? 'No problem, let’s start again.' : 'No problem, let’s change that.',
+    prefix:
+      word === 'RESTART' ? 'No problem, let’s start again.' : 'No problem, let’s change that.',
   });
 }
 
@@ -177,11 +185,15 @@ async function answerStep(lead: Lead, msg: InboundMessage) {
 
   switch (res.result) {
     case 'next': {
-      const next = script.find((q) => q.step > question.step);
+      // An age that came with the name (or before it) answers the age question already.
+      const hasAge = await db.answer.count({ where: { leadId: lead.id, questionKey: 'age' } });
+      const next = script.find((q) => q.step > question.step && !(q.key === 'age' && hasAge));
       return next ? askQuestion(fresh, next) : finishScript(fresh);
     }
     case 'goto': {
-      const target = script.find((q) => q.key === res.step);
+      // A question switched off (the course one, usually) → the time of day instead.
+      const target =
+        script.find((q) => q.key === res.step) ?? script.find((q) => q.key === 'batch');
       return target ? askQuestion(fresh, target) : handOver(fresh);
     }
     case 'retry': {
@@ -233,14 +245,28 @@ async function finishScript(lead: Lead) {
   await replyToBooking(lead, result, batch.answerLabel);
 }
 
-/** Booked, no seat, or the lead already had their one free trial (the chat goes to staff). */
+/**
+ * Nudges: a lead who gave their name and went quiet is booked anyway, into the morning batch of
+ * their (or the default) course, else its first open batch. False when there's nothing to book.
+ */
+export async function autoBook(lead: Lead): Promise<boolean> {
+  const courseId = await courseFor(lead);
+  const batches = courseId ? await bookableBatches(courseId) : [];
+  const batch = batches.find((b) => isMorning(b.startTime)) ?? batches[0];
+  if (!batch) return false;
+  await saveAnswer(lead.id, 'batch', batch.id, batch.name);
+  await finishScript(await reload(lead.id));
+  return true;
+}
+
+/**
+ * Booked: nothing to say, the trial link (sendTrialLink job) is the next message. No seat, or the
+ * lead already had their one free trial (the chat goes to staff).
+ */
 async function replyToBooking(lead: Lead, result: AssignResult, batch: string) {
   if (result.result === 'trialUsed') return handOver(lead, await getMessage('msg_trial_used'));
-  const text =
-    result.result === 'trial'
-      ? await getMessage('msg_seat_booked', { name: firstName(lead), batch })
-      : await getMessage('msg_no_seats', { where: batch });
-  await sendText(lead.id, text, { sentBy: 'bot' });
+  if (result.result === 'trial') return;
+  await sendText(lead.id, await getMessage('msg_no_seats', { where: batch }), { sentBy: 'bot' });
 }
 
 // ─── Other statuses ──────────────────────────────────────────────────────────

@@ -3,6 +3,7 @@ export const JOB_TYPES = [
   'sendMessage',
   'sendTrialLink',
   'requestPayment',
+  'sendInvite',
 ] as const;
 export type JobType = (typeof JOB_TYPES)[number];
 
