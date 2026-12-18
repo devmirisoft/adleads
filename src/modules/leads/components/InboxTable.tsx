@@ -1,6 +1,6 @@
 'use client';
 
-import { Inbox, MessageCircle, UserRound } from 'lucide-react';
+import { Inbox, MessageCircle, NotebookPen, UserRound } from 'lucide-react';
 import {
   DataTable,
   DateTime,
@@ -19,6 +19,13 @@ import { ResolveButton } from './ResolveButton';
 
 const preview = (body: unknown) =>
   body && typeof body === 'object' && 'text' in body ? String(body.text ?? '') : '';
+
+/** First line of the staff notes, for the list. */
+const notePreview = (l: LeadListItem) => l.notes?.split('\n', 1)[0] ?? '';
+
+const Delivery = ({ lead }: { lead: LeadListItem }) => (
+  <StatusBadge status={lead.deliveredAt ? 'DELIVERED' : 'NOT_DELIVERED'} />
+);
 
 const isUnread = (l: LeadListItem) =>
   l.messages[0]?.direction === 'IN' && l.messages[0].status !== 'READ';
@@ -61,6 +68,28 @@ const baseColumns: DataTableColumn<LeadListItem>[] = [
             <DateTime value={m.createdAt} relative />
           </span>
         </div>
+      ) : (
+        '—'
+      );
+    },
+  },
+  {
+    id: 'delivery',
+    header: 'Delivery',
+    cell: ({ row }) => <Delivery lead={row.original} />,
+  },
+  {
+    id: 'note',
+    header: 'Note',
+    cell: ({ row }) => {
+      const note = notePreview(row.original);
+      return note ? (
+        <span
+          className="block max-w-xs truncate text-xs text-muted-foreground"
+          title={row.original.notes ?? ''}
+        >
+          {note}
+        </span>
       ) : (
         '—'
       );
@@ -123,6 +152,7 @@ export function InboxTable({
                 <StatusBadge status={l.status} />
                 {l.needsHuman && <StatusBadge status="NEEDS_HUMAN" />}
                 {isUnread(l) && <StatusBadge status="UNREAD" />}
+                <Delivery lead={l} />
               </>
             ),
             meta: [
@@ -140,6 +170,9 @@ export function InboxTable({
                       ),
                     },
                   ]
+                : []),
+              ...(notePreview(l)
+                ? [{ icon: NotebookPen, label: <span className="truncate">{notePreview(l)}</span> }]
                 : []),
               ...(l.assignedTo ? [{ icon: UserRound, label: l.assignedTo.name }] : []),
             ],

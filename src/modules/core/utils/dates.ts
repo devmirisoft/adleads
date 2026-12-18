@@ -88,6 +88,9 @@ export function formatHour(hour: number): string {
   return `${((hour + 11) % 12) + 1} ${hour < 12 ? 'AM' : 'PM'}`;
 }
 
+/** A class starting before noon IST is a morning batch; the bot offers Morning / Evening. */
+export const isMorning = (startTime: string) => startTime < '12:00';
+
 /** "19:00" → "7:00 PM". */
 export function formatTime(hhmm: string): string {
   const [h, m] = hhmm.split(':').map(Number);

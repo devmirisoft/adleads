@@ -52,6 +52,17 @@ export async function setCalled(leadId: string, called: boolean) {
   });
 }
 
+/** The "Delivered" switch on the lead page, shown in the inbox. */
+export async function setDelivered(leadId: string, delivered: boolean) {
+  return guarded(CAN_ACT, async () => {
+    await db.lead.update({
+      where: { id: id.parse(leadId) },
+      data: { deliveredAt: z.boolean().parse(delivered) ? new Date() : null },
+    });
+    return null;
+  });
+}
+
 export async function updateNotes(leadId: string, notes: string) {
   return guarded(CAN_ACT, async () => {
     const text = z.string().max(5000, 'Keep notes under 5,000 characters').parse(notes).trim();

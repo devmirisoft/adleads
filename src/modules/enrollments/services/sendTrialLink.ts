@@ -1,9 +1,18 @@
 import 'server-only';
 import type { Prisma } from '@/generated/prisma/client';
+import { now } from '@/lib/clock';
 import { config } from '@/lib/config';
 import { db } from '@/lib/db';
 import type { LinkKind } from '@/modules/core/types';
-import { formatDate, formatDays, formatTime } from '@/modules/core/utils';
+import {
+  addDays,
+  formatDate,
+  formatDays,
+  formatTime,
+  istDate,
+  istTime,
+  isMorning,
+} from '@/modules/core/utils';
 import { enqueue } from '@/modules/jobs';
 import { OutsideWindowError, sendTemplate, sendText } from '@/modules/messaging';
 import { getMessage } from '@/modules/settings';
@@ -84,7 +93,29 @@ export async function sendTrialLink(enrollmentId: string, { once = false } = {})
       })
     : await getMessage('msg_paid_link', vars);
   await deliverLink(e, link, text);
-  if (onTrial && !e.linkSentAt) await sendInvite(e);
+  if (onTrial && !e.linkSentAt) {
+    // The runner goes by real time; the delay is measured on the app clock (shifted in dev).
+    const at = await now();
+    const delay = inviteAt(e.batch, at).getTime() - at.getTime();
+    await enqueue(
+      'sendInvite',
+      { enrollmentId: e.id, leadId: e.leadId },
+      { runAt: new Date(Date.now() + delay) },
+    );
+  }
+}
+
+/**
+ * When "Invite a friend" goes out after the first trial link: a morning batch once that day's
+ * class has ended (now, if it already has), an evening batch at 9 AM IST the next day.
+ */
+// ponytail: today's end time even on a day without class. Use the next class day if that matters.
+export function inviteAt(batch: { startTime: string; endTime: string }, at: Date): Date {
+  const today = istDate(at);
+  const when = isMorning(batch.startTime)
+    ? istTime(today, batch.endTime)
+    : istTime(addDays(today, 1), '09:00');
+  return when > at ? when : at;
 }
 
 /**
@@ -101,13 +132,15 @@ export function inviteLink(businessNumber: string, inviter: string) {
 }
 
 /**
- * "Invite a friend", after the first trial link (a batch move counts as a new first link). Best
- * effort: the link already went out, so a failure here must not fail or retry that job. Free text
- * only: outside the 24 h window there's no template for it, so it's skipped. A failed send still
- * shows as FAILED in the chat (send.ts).
+ * Job `sendInvite`, queued for inviteAt() after the first trial link (a batch move counts as a new
+ * first link). Only while still on trial. Best effort: a failure isn't retried. Free text only:
+ * outside the 24 h window there's no template for it, so it's skipped. A failed send still shows
+ * as FAILED in the chat (send.ts).
  */
-async function sendInvite(e: Loaded) {
+export async function sendInvite(enrollmentId: string) {
   if (!config.WA_DISPLAY_NUMBER) return;
+  const e = await load(enrollmentId);
+  if (e.status !== 'TRIAL') return; // paid, cancelled or expired meanwhile
   const name = firstName(e.lead);
   try {
     const text = await getMessage('msg_invite', {

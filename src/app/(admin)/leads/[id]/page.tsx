@@ -21,6 +21,7 @@ import {
   OfferSeatDialog,
 } from '@/modules/enrollments';
 import {
+  DeliveryToggle,
   getLeadDetail,
   LeadStatusControl,
   LeadTimeline,
@@ -282,8 +283,11 @@ export default async function LeadPage({ params }: PageProps<'/leads/[id]'>) {
             )}
           </SectionCard>
 
-          <SectionCard title="Notes">
-            <NotesForm leadId={lead.id} notes={lead.notes} canEdit={canAct} />
+          <SectionCard title="Delivery and notes">
+            <div className="flex flex-col gap-4">
+              <DeliveryToggle leadId={lead.id} delivered={!!lead.deliveredAt} canEdit={canAct} />
+              <NotesForm leadId={lead.id} notes={lead.notes} canEdit={canAct} />
+            </div>
           </SectionCard>
         </div>
       </div>

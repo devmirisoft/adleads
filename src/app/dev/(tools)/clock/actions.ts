@@ -2,7 +2,7 @@
 
 import { setDevNowOffsetDays } from '@/lib/clock';
 import { requireUser } from '@/modules/auth';
-import { runNudges } from '@/modules/bot';
+import { askCourseOnDay7, runNudges } from '@/modules/bot';
 import type { ApiResult } from '@/modules/core/types';
 import { runWaitlistOffers } from '@/modules/enrollments';
 import { expireDueTrials, runTrialsCron } from '@/modules/payments';
@@ -22,14 +22,14 @@ export async function runCronNow(name: CronName): Promise<ApiResult<string>> {
       const r = await runNudges();
       const o = await runWaitlistOffers();
       summary =
-        `Nudged ${r.nudged}, handed to staff ${r.handedOver}${failures(r.failed)} · seat offers ${o.offered}, ` +
+        `Nudged ${r.nudged}, booked ${r.booked}, handed to staff ${r.handedOver}${failures(r.failed)} · seat offers ${o.offered}, ` +
         `expired ${o.expired}, staff flagged ${o.flagged}${failures(o.failed)}`;
     } else if (name === 'trials') {
       const r = await runTrialsCron();
+      const c = await askCourseOnDay7();
       summary =
-        `Class reminders ${r.classReminders} · payment links ${r.paymentRequests.done}` +
-        `${failures(r.paymentRequests.failed)} · last-day reminders ${r.lastDayReminders.done}` +
-        failures(r.lastDayReminders.failed);
+        `Class reminders ${r.classReminders} · last-day reminders ${r.lastDayReminders.done}` +
+        `${failures(r.lastDayReminders.failed)} · day-7 course questions ${c.asked}${failures(c.failed)}`;
     } else if (name === 'expire') {
       const r = await expireDueTrials();
       summary = `Expired ${r.done}${failures(r.failed)}`;

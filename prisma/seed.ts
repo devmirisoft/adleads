@@ -221,12 +221,13 @@ async function seedQuestions() {
       prompt: 'Which course are you interested in?',
       inputType: 'LIST',
       optionsSource: 'COURSES',
+      isActive: false, // asked on trial day 7 instead
     },
     {
       step: 4,
       key: 'batch',
-      prompt: 'Pick a batch that suits you. All times are in IST.',
-      inputType: 'LIST',
+      prompt: 'Which time suits you better? All times are in IST.',
+      inputType: 'BUTTONS',
       optionsSource: 'BATCHES',
     },
     {
@@ -235,6 +236,7 @@ async function seedQuestions() {
       prompt: 'Please check your details and tap Confirm to book your free trial.',
       inputType: 'BUTTONS',
       optionsSource: 'STATIC',
+      isActive: false,
       options: {
         create: [
           { value: 'confirm', label: 'Confirm', sortOrder: 1 },
@@ -251,7 +253,7 @@ async function seedQuestions() {
 async function seedSettings() {
   const settings: Record<string, Prisma.InputJsonValue> = {
     default_trial_days: 3,
-    reminder_days_before: 2,
+    payment_link_interval_days: 2,
     payment_link_expiry_hours: 72,
     welcome_text: 'Hi! Thanks for your interest in our live online classes.',
     nudge_after_hours: [3, 22],

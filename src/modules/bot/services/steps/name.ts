@@ -9,7 +9,7 @@ const DEFAULT_NAME = /^\p{L}[\p{L}\p{M} '’.-]{1,59}$/u;
 
 /**
  * Step 1: free-text name, 2–60 characters. "Name …" / "My name is …" is stripped off. An age in the
- * same reply ("Heena, age 29") or sent before the name is saved, and the age question is skipped.
+ * same reply ("Heena, age 29") or sent before the name is saved, and the engine skips the age question.
  */
 export const nameStep: BotStep = {
   key: 'name',
@@ -23,18 +23,11 @@ export const nameStep: BotStep = {
     if (!pattern.test(name) || isNotAName(name)) {
       return {
         result: 'retry',
-        reason: age
-          ? 'Thanks! Now please send your full name.'
-          : '',
+        reason: age ? 'Thanks! Now please send your full name.' : '',
       };
     }
     await db.lead.update({ where: { id: lead.id }, data: { name } });
     await saveAnswer(lead.id, 'name', name, name);
-    const hasAge =
-      age ||
-      (await db.answer.findUnique({
-        where: { leadId_questionKey: { leadId: lead.id, questionKey: 'age' } },
-      }));
-    return hasAge ? { result: 'goto', step: 'course' } : { result: 'next' };
+    return { result: 'next' }; // the engine skips the age question once an age is saved
   },
 };

@@ -22,8 +22,10 @@ import { questionUpdateSchema, type QuestionUpdate } from '../types';
 const INPUT_LABEL = { TEXT: 'Free text', BUTTONS: 'Buttons', LIST: 'List' } as const;
 const SOURCE_HINT = {
   STATIC: '',
-  COURSES: 'Options: the active courses (edit them on the Courses tab).',
-  BATCHES: 'Options: the open batches of the course they picked.',
+  COURSES:
+    'Options: the active courses (edit them on the Courses tab). Switched off, it’s asked on trial day 7 instead and the lead gets the default course from Settings until then.',
+  BATCHES:
+    'Each button books the earliest open batch of that time (before or after 12 PM) in their course.',
 } as const;
 const CONFIRM_HINT = 'Their name, age, course and batch are listed above this message.';
 
@@ -129,7 +131,7 @@ const NOTHING_OPEN =
 function OptionsPreviewList({ preview }: { preview: OptionsPreview }) {
   return (
     <div className="flex flex-col gap-3 rounded-lg border border-border p-4">
-      <p className="text-sm font-medium">What the lead sees: a “{preview.button}” list</p>
+      <p className="text-sm font-medium">What the lead sees: {preview.button}</p>
       {preview.groups.length === 0 && (
         <p className="text-xs text-muted-foreground">{NOTHING_OPEN}</p>
       )}

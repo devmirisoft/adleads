@@ -15,6 +15,7 @@ export {
   istDate,
   istHour,
   istTime,
+  isMorning,
   isoWeekday,
   isWithin24h,
 } from './dates';

@@ -2,8 +2,10 @@
 export { assignSeat, moveBatch, reclaimSeat, type AssignResult } from './services/assignSeat';
 export {
   firstName,
+  inviteAt,
   queueNewLink,
   recordLinkSent,
+  sendInvite,
   sendNewLink,
   sendTrialLink,
   trialLinkAvailable,

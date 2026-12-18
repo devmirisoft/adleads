@@ -23,16 +23,13 @@ export function linkIndexForDay(day: number, count: number, interval: number): n
 /**
  * Every 30 min (nudges cron): queue today's course link for each live enrollment, each on its own
  * schedule from its trial start. `lastLinkDay` makes a re-run (or an overlapping run) queue nothing.
- * Returns the TRIAL enrollments that just got their final link: they're due a payment reminder.
+ * Returns how many were queued.
  */
 // ponytail: a day the cron never runs skips that day's link; catch up from lastLinkDay if that's ever seen.
 // Loads every live enrollment with links each run; page it if that ever reaches the thousands.
-export async function sendCourseLinks(): Promise<{ queued: number; finishedTrials: string[] }> {
+export async function sendCourseLinks(): Promise<number> {
   const at = await now();
-  const finishedTrials: string[] = [];
-  if (istHour(at) < LINKS_FROM_HOUR) {
-    return { queued: 0, finishedTrials };
-  }
+  if (istHour(at) < LINKS_FROM_HOUR) return 0;
   const today = istDate(at);
   const live = await db.enrollment.findMany({
     where: {
@@ -73,9 +70,7 @@ export async function sendCourseLinks(): Promise<{ queued: number; finishedTrial
       );
       return true;
     });
-    if (!claimed) continue;
-    queued++;
-    if (e.status === 'TRIAL' && k === links.length - 1) finishedTrials.push(e.id);
+    if (claimed) queued++;
   }
-  return { queued, finishedTrials };
+  return queued;
 }
