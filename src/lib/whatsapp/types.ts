@@ -16,14 +16,52 @@ export type TemplateReview = {
 /** A body-only template. `examples` are sample values for {{1}}, {{2}}… that Meta's reviewer sees. */
 export type NewTemplate = { name: string; lang: string; body: string; examples: string[] };
 
+/** One part of an approved template, as Meta describes it (only the fields we use). */
+export type MetaTemplateComponent = {
+  /** HEADER | BODY | FOOTER | BUTTONS */
+  type: string;
+  /** Headers: TEXT | IMAGE | VIDEO | DOCUMENT | LOCATION */
+  format?: string;
+  text?: string;
+  /** QUICK_REPLY | URL | PHONE_NUMBER | COPY_CODE | OTP | … */
+  buttons?: { type: string; text: string; url?: string }[];
+};
+
+/** A template from the WhatsApp Business Account, approved by Meta. */
+export type MetaTemplate = {
+  name: string;
+  language: string;
+  /** UTILITY | MARKETING | AUTHENTICATION */
+  category: string;
+  /** NAMED templates use {{first_name}}; POSITIONAL ones {{1}}, {{2}}… */
+  parameterFormat: 'POSITIONAL' | 'NAMED';
+  components: MetaTemplateComponent[];
+};
+
+/** What a template needs besides its body params. */
+export type TemplateExtras = {
+  /** NAMED templates: each body param's name, in the same order as `params`. */
+  paramNames?: string[];
+  /** Templates with an IMAGE header: a public https link to the image. */
+  headerImageUrl?: string;
+  /** URL buttons with a {{1}} in the link: what fills it, by the button's position (0-based). */
+  urlButtons?: { index: number; text: string }[];
+};
+
 export interface WhatsAppClient {
   sendText(to: string, text: string): Promise<SendResult>;
   /** 1–3 reply buttons. */
   sendButtons(to: string, msg: { body: string; buttons: Button[] }): Promise<SendResult>;
   /** Single-section list; `button` is the label that opens it. */
   sendList(to: string, msg: { body: string; button: string; rows: ListRow[] }): Promise<SendResult>;
-  /** Body params only, in order ({{1}}, {{2}}, …). */
-  sendTemplate(to: string, name: string, lang: string, params: string[]): Promise<SendResult>;
+  /** Body params in order ({{1}}, {{2}}, …), plus a header image and URL-button params if it has them. */
+  sendTemplate(
+    to: string,
+    name: string,
+    lang: string,
+    params: string[],
+    extras?: TemplateExtras,
+  ): Promise<SendResult>;
   /**
    * Blue ticks on an inbound message. `typing` also shows "typing…" on the lead's phone
    * until we reply or for 25 s, whichever comes first.
@@ -33,6 +71,8 @@ export interface WhatsAppClient {
   createTemplate(t: NewTemplate): Promise<TemplateReview>;
   /** Meta's current verdict on a template from createTemplate. */
   getTemplate(id: string): Promise<TemplateReview>;
+  /** Every approved template in the WhatsApp Business Account. */
+  listTemplates(): Promise<MetaTemplate[]>;
 }
 
 export const LIMITS = {

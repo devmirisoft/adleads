@@ -31,6 +31,7 @@ import { ageStep } from './steps/age';
 import { batchStep } from './steps/batch';
 import { confirmStep } from './steps/confirm';
 import { courseStep } from './steps/course';
+import { customStep, isCustomKey } from './steps/custom';
 import { nameStep } from './steps/name';
 
 const STEPS: Record<StepKey, BotStep> = {
@@ -41,14 +42,28 @@ const STEPS: Record<StepKey, BotStep> = {
   confirm: confirmStep,
 };
 
+/** The code that asks and checks a question: a built-in step, or the shared one for custom questions. */
+const stepFor = (q: { key: string }): BotStep =>
+  isCustomKey(q.key) ? customStep : STEPS[q.key as StepKey];
+
 /** The active questions in order — the bot script admins edit. */
 const loadScript = () =>
   db.question.findMany({
-    where: { isActive: true, key: { in: Object.keys(STEPS) } },
-    include: { options: true },
+    where: {
+      isActive: true,
+      OR: [{ key: { in: Object.keys(STEPS) } }, { key: { startsWith: 'custom_' } }],
+    },
+    include: { options: { orderBy: { sortOrder: 'asc' } } },
     orderBy: { step: 'asc' },
   });
 type Script = Awaited<ReturnType<typeof loadScript>>;
+
+/**
+ * The question a lead is on. Its step may be gone (a custom question deleted or switched off
+ * mid-chat): then the next one after it, so the lead isn't sent back to the start.
+ */
+const currentQuestion = (script: Script, step: number | null) =>
+  (step !== null && script.find((q) => q.step >= step)) || script[0];
 
 const reload = (leadId: string) => db.lead.findUniqueOrThrow({ where: { id: leadId } });
 
@@ -159,7 +174,7 @@ async function goBack(lead: Lead, step: StepKey, word: string) {
 async function askQuestion(lead: Lead, question: Script[number], opts?: AskOptions) {
   await db.lead.update({ where: { id: lead.id }, data: { currentStep: question.step } });
   const ctx: StepContext = { lead: { ...lead, currentStep: question.step }, question };
-  await STEPS[question.key as StepKey].ask(ctx, opts);
+  await stepFor(question).ask(ctx, opts);
 }
 
 async function startScript(lead: Lead, opts?: AskOptions) {
@@ -171,16 +186,16 @@ async function startScript(lead: Lead, opts?: AskOptions) {
 /** Re-ask the lead's current question (nudges). */
 export async function reaskCurrent(lead: Lead, opts: AskOptions) {
   const script = await loadScript();
-  const question = script.find((q) => q.step === lead.currentStep) ?? script[0];
+  const question = currentQuestion(script, lead.currentStep);
   if (question) await askQuestion(lead, question, opts);
 }
 
 async function answerStep(lead: Lead, msg: InboundMessage) {
   const script = await loadScript();
-  const question = script.find((q) => q.step === lead.currentStep) ?? script[0];
+  const question = currentQuestion(script, lead.currentStep);
   if (!question) return handOver(lead);
 
-  const res = await STEPS[question.key as StepKey].handle({ lead, question }, msg);
+  const res = await stepFor(question).handle({ lead, question }, msg);
   const fresh = await reload(lead.id);
 
   switch (res.result) {

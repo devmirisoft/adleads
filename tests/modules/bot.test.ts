@@ -4,6 +4,7 @@ import type { Prisma } from '@/generated/prisma/client';
 import { runJobsNow } from '@/app/_jobs/handlers';
 import { now } from '@/lib/clock';
 import { askCourseOnDay7, runNudges } from '@/modules/bot';
+import { addQuestion, deleteQuestion, reorderQuestions } from '@/modules/bot/services/script';
 import { addDays, istDate } from '@/modules/core/utils';
 import { whatsapp } from '@/lib/whatsapp/client';
 import { recordWebhook } from '@/modules/jobs';
@@ -636,5 +637,78 @@ describe.skipIf(!hasTestDb)('short script: course and confirm off (production)',
       await say({ kind: 'button', id: 'choose_course', title: 'Choose course' });
       expect((await lastOut()).button).toBe('Choose course');
     });
+  });
+});
+
+describe.skipIf(!hasTestDb)('custom questions', () => {
+  beforeEach(async () => {
+    await resetDb();
+    await seedBasics({ short: true }); // name 1, course 2 (off), batch 3, confirm 4 (off)
+  });
+  const keys = async () =>
+    (await db.question.findMany({ orderBy: { step: 'asc' } })).map((q) => q.title ?? q.key);
+  const custom = (title: string) => db.question.findFirstOrThrow({ where: { title } });
+
+  it('asks added questions before the batch one and saves the answers', async () => {
+    await addQuestion({
+      title: 'Goal',
+      prompt: 'What is your goal?',
+      inputType: 'TEXT',
+      options: [],
+    });
+    await addQuestion({
+      title: 'Level',
+      prompt: 'Your level?',
+      inputType: 'BUTTONS',
+      options: [{ label: 'New' }, { label: 'Some experience' }],
+    });
+    expect(await keys()).toEqual(['name', 'course', 'Goal', 'Level', 'batch', 'confirm']);
+
+    await startAndName();
+    expect((await lastOut()).text).toContain('What is your goal?');
+    await say({ kind: 'text', text: '  Speak   at work ' });
+    const level = await custom('Level');
+    expect((await lastOut()).buttons).toEqual([
+      { id: `${level.key}:new`, title: 'New' },
+      { id: `${level.key}:some_experience`, title: 'Some experience' },
+    ]);
+    await say({ kind: 'text', text: 'banana' }); // not a button: asked again
+    expect((await lastOut()).text).toContain('Please tap one of the buttons.');
+    await say({ kind: 'button', id: `${level.key}:new`, title: 'New' });
+    expect((await lastOut()).buttons).toEqual([{ id: 'evening', title: 'Evening' }]);
+
+    const answers = await db.answer.findMany({ where: { lead: { phoneE164: PHONE } } });
+    const byKey = Object.fromEntries(answers.map((a) => [a.questionKey, a.answerLabel]));
+    expect(byKey[(await custom('Goal')).key]).toBe('Speak at work');
+    expect(byKey[level.key]).toBe('New');
+  });
+
+  it('reordering keeps a lead on their question; deleting it moves them on, not back', async () => {
+    await addQuestion({
+      title: 'Goal',
+      prompt: 'What is your goal?',
+      inputType: 'TEXT',
+      options: [],
+    });
+    await addQuestion({ title: 'City', prompt: 'Which city?', inputType: 'TEXT', options: [] });
+    await startAndName(); // now on Goal (step 3)
+    const goal = await custom('Goal');
+    expect((await lead()).currentStep).toBe(goal.step);
+
+    const order = await db.question.findMany({ orderBy: { step: 'asc' } });
+    const ids = order.map((q) => q.id);
+    const [g, c] = [ids.indexOf(goal.id), ids.indexOf((await custom('City')).id)];
+    [ids[g], ids[c]] = [ids[c], ids[g]]; // City before Goal
+    await reorderQuestions(ids);
+    expect(await keys()).toEqual(['name', 'course', 'City', 'Goal', 'batch', 'confirm']);
+    expect((await lead()).currentStep).toBe((await custom('Goal')).step); // still on Goal
+
+    await expect(reorderQuestions([...ids].reverse())).rejects.toThrow(/name question/);
+
+    await deleteQuestion(goal.id);
+    const batch = await db.question.findFirstOrThrow({ where: { key: 'batch' } });
+    expect((await lead()).currentStep).toBe(batch.step);
+    await say({ kind: 'button', id: 'evening', title: 'Evening' });
+    expect((await lead()).status).toBe('TRIAL_ACTIVE');
   });
 });

@@ -5,6 +5,8 @@ import type { LeadStatus } from '@/modules/leads';
 export const hasTestDb = !!process.env.TEST_DATABASE_URL;
 
 const TABLES = [
+  'daily_message_sends',
+  'daily_messages',
   'follow_up_sends',
   'follow_ups',
   'link_clicks',

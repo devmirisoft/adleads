@@ -13,7 +13,8 @@ export type InboundSender = {
 
 /**
  * Find or create the lead for an inbound message. On creation, store the ad referral
- * (CTWA_AD + 72 h free window) and log NEW. Always bumps lastInboundAt and resets nudges.
+ * (CTWA_AD + 72 h free window) and log NEW. Always bumps lastInboundAt and resets nudges. The first
+ * message ever (also an imported lead's first reply) sets firstInboundAt: day 1 of Daily messages.
  */
 export async function upsertLead(msg: InboundSender, at: Date) {
   const touch = {
@@ -23,7 +24,12 @@ export async function upsertLead(msg: InboundSender, at: Date) {
     ...(msg.profileName && { profileName: msg.profileName }),
   };
   const existing = await db.lead.findUnique({ where: { phoneE164: msg.phone } });
-  if (existing) return db.lead.update({ where: { id: existing.id }, data: touch });
+  if (existing) {
+    return db.lead.update({
+      where: { id: existing.id },
+      data: { ...touch, ...(!existing.firstInboundAt && { firstInboundAt: at }) },
+    });
+  }
 
   try {
     return await db.$transaction(async (tx) => {
@@ -31,6 +37,7 @@ export async function upsertLead(msg: InboundSender, at: Date) {
         data: {
           phoneE164: msg.phone,
           ...touch,
+          firstInboundAt: at,
           ...(msg.referral
             ? {
                 source: 'CTWA_AD',

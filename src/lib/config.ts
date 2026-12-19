@@ -46,6 +46,11 @@ const schema = z
     PUSHER_SECRET: optional,
     PUSHER_CLUSTER: optional,
 
+    // Image uploads for Daily messages (Supabase Storage, public bucket). Unset: paste a link instead.
+    SUPABASE_URL: z.url().optional(),
+    SUPABASE_SERVICE_ROLE_KEY: optional,
+    SUPABASE_BUCKET: z.string().min(1).default('daily-messages'),
+
     APP_TIMEZONE: z.literal('Asia/Kolkata').default('Asia/Kolkata'),
     SEED_ADMIN_EMAIL: z.email().optional(),
     SEED_ADMIN_PASSWORD: z.string().min(8).optional(),
@@ -106,4 +111,9 @@ export function isWhatsAppLive(): boolean {
 /** Real WhatsApp but fake Razorpay: a payment link would reach real people, so nothing may send one. */
 export function paymentLinksAreFake(): boolean {
   return isWhatsAppLive() && config.INTEGRATIONS_MODE !== 'live';
+}
+
+/** Images for Daily messages can be uploaded (Supabase Storage keys set). */
+export function storageEnabled(): boolean {
+  return !!config.SUPABASE_URL && !!config.SUPABASE_SERVICE_ROLE_KEY;
 }
