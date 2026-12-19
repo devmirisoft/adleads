@@ -71,3 +71,32 @@ export function pickOption<T extends { id: string; name: string }>(
   const hits = items.filter((i) => words(i.name).some((w) => said.has(w)));
   return hits.length === 1 ? hits[0] : undefined;
 }
+
+/**
+ * What's wrong with a question order (keys, first to last), in words staff can act on; null if the
+ * bot can run it. Name comes first, course before batch, and only confirm may follow batch.
+ */
+export function orderProblem(keys: readonly string[]): string | null {
+  if (keys[0] !== 'name') return 'The name question has to come first.';
+  const batch = keys.indexOf('batch');
+  if (batch === -1) return 'The batch question is missing.';
+  if (keys.slice(batch + 1).some((k) => k !== 'confirm')) {
+    return 'Questions have to come before the batch question: it books the trial.';
+  }
+  const course = keys.indexOf('course');
+  if (course > batch) return 'The course question has to come before the batch question.';
+  return null;
+}
+
+/** "Weight loss!" → "weight_loss": a stable value for a new option, unique among `taken`. */
+export function optionValue(label: string, taken: readonly string[]): string {
+  const base =
+    label
+      .toLowerCase()
+      .replace(/[^\p{L}\p{N}]+/gu, '_')
+      .replace(/^_+|_+$/g, '')
+      .slice(0, 20) || 'option';
+  let value = base;
+  for (let n = 2; taken.includes(value); n++) value = `${base}_${n}`;
+  return value;
+}

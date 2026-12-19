@@ -19,7 +19,7 @@ export {
   recordInbound,
 } from './services/inbound';
 export { isWindowOpen } from './services/window';
-export { submitTemplate, templateReview } from './services/templates';
+export { listApprovedTemplates, submitTemplate, templateReview } from './services/templates';
 export type { TemplateReview } from '@/lib/whatsapp/client';
 export { metaEventKey, parseMetaWebhook } from './services/parseWebhook';
 export {

@@ -45,5 +45,6 @@ export { PageHeader } from './PageHeader';
 export { Phone } from './Phone';
 export { PieChart, type PieSlice } from './PieChart';
 export { SectionCard } from './SectionCard';
+export { SortableList } from './SortableList';
 export { StatTile } from './StatTile';
 export { StatusBadge, STATUSES, statusLabel, type Status } from './StatusBadge';

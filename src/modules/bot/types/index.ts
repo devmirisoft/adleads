@@ -23,24 +23,55 @@ export type AskOptions = {
 };
 
 export interface BotStep {
-  key: StepKey;
+  /** A built-in step, or "custom" for the one step that runs every admin-added question. */
+  key: StepKey | 'custom';
   ask(ctx: StepContext, opts?: AskOptions): Promise<void>;
   handle(ctx: StepContext, msg: InboundMessage): Promise<StepResult>;
 }
 
-/** Shared by the question editor and its action. Option values stay fixed — the bot logic keys on them. */
+/** WhatsApp reply buttons: at most 3, each title up to 20 characters. */
+export const MAX_BUTTONS = 3;
+
+const buttonLabel = z
+  .string()
+  .trim()
+  .min(1, 'Label can’t be empty')
+  .max(20, 'WhatsApp buttons fit 20 characters');
+const prompt = z
+  .string()
+  .trim()
+  .min(1, 'Write the question')
+  .max(900, 'Keep it under 900 characters');
+const title = z
+  .string()
+  .trim()
+  .min(1, 'Give the question a short name')
+  .max(40, 'Keep the name under 40 characters');
+
+/**
+ * Shared by the question editor and its action. Built-in questions: option values stay fixed (the
+ * bot logic keys on them), only labels change. Custom questions: options may be added (no id),
+ * renamed or removed, and the title changes.
+ */
 export const questionUpdateSchema = z.object({
-  prompt: z.string().trim().min(1, 'Write the question').max(900, 'Keep it under 900 characters'),
+  title: title.optional(),
+  prompt,
   isActive: z.boolean(),
-  options: z.array(
-    z.object({
-      id: z.uuid(),
-      label: z
-        .string()
-        .trim()
-        .min(1, 'Label can’t be empty')
-        .max(20, 'WhatsApp buttons fit 20 characters'),
-    }),
-  ),
+  options: z.array(z.object({ id: z.uuid().optional(), label: buttonLabel })),
 });
 export type QuestionUpdate = z.infer<typeof questionUpdateSchema>;
+
+/** "Add question": free text, or 1–3 buttons. */
+export const newQuestionSchema = z
+  .object({
+    title,
+    prompt,
+    inputType: z.enum(['TEXT', 'BUTTONS']),
+    options: z.array(z.object({ label: buttonLabel })),
+  })
+  .superRefine((q, ctx) => {
+    if (q.inputType === 'BUTTONS' && (q.options.length < 1 || q.options.length > MAX_BUTTONS)) {
+      ctx.addIssue({ code: 'custom', path: ['options'], message: 'Add 1 to 3 buttons' });
+    }
+  });
+export type NewQuestion = z.infer<typeof newQuestionSchema>;

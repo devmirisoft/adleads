@@ -51,6 +51,7 @@ import {
   PopoverContent,
   PopoverTrigger,
   SectionCard,
+  SortableList,
   Select,
   SelectContent,
   SelectItem,
@@ -326,6 +327,8 @@ function Components() {
         </SectionCard>
       </div>
 
+      <SortableDemo />
+
       <SectionCard
         title="Primitives"
         description="shadcn/ui, re-exported from @/modules/core/components."
@@ -512,6 +515,41 @@ const columns: DataTableColumn<LeadRow>[] = [
     cell: ({ row }) => <RowActions row={row.original} />,
   },
 ];
+
+const SORTABLE_SAMPLE = [
+  { id: 'name', label: 'Name', locked: true },
+  { id: 'age', label: 'Age', locked: false },
+  { id: 'goal', label: 'Goal', locked: false },
+  { id: 'city', label: 'City', locked: false },
+  { id: 'batch', label: 'Morning or evening', locked: true },
+];
+
+function SortableDemo() {
+  const [items, setItems] = useState(SORTABLE_SAMPLE);
+  return (
+    <SectionCard
+      title="SortableList"
+      description="Drag the handle, or use Move up / Move down. Locked items (first and last) stay put."
+    >
+      <SortableList
+        items={items}
+        getId={(i) => i.id}
+        getLabel={(i) => i.label}
+        isLocked={(i) => i.locked}
+        onReorder={(next) => {
+          setItems(next);
+          toast.success('Order saved');
+        }}
+        renderItem={(i) => (
+          <div className="rounded-lg border border-border p-4 text-sm">
+            {i.label}
+            {i.locked && <span className="text-xs text-muted-foreground"> · stays in place</span>}
+          </div>
+        )}
+      />
+    </SectionCard>
+  );
+}
 
 function RowActions({ row }: { row: LeadRow }) {
   const [confirmOpen, setConfirmOpen] = useState(false);

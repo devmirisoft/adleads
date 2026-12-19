@@ -56,6 +56,16 @@ export function ChatBubble({
         {m.type === 'TEMPLATE' && (
           <p className="text-xs text-muted-foreground">Template · {m.templateName}</p>
         )}
+        {m.body.imageUrl && (
+          <a
+            href={m.body.imageUrl}
+            target="_blank"
+            rel="noreferrer"
+            className="text-xs text-primary underline-offset-4 hover:underline"
+          >
+            View image
+          </a>
+        )}
         {!sent && m.type === 'INTERACTIVE' && (
           <p className="text-xs text-muted-foreground">Chose an option</p>
         )}

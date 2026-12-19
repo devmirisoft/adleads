@@ -197,6 +197,8 @@ model Lead {
   campaignId      String?    @map("campaign_id")
   ctwaClid        String?    @map("ctwa_clid")
   lastInboundAt   DateTime?  @map("last_inbound_at")
+  /// When the lead first wrote to us: day 1 of Daily messages is this date in IST. null = never wrote (imported).
+  firstInboundAt  DateTime?  @map("first_inbound_at")
   freeWindowUntil DateTime?  @map("free_window_until")
   remindersSent   Int        @default(0) @map("reminders_sent")
   optedOutAt      DateTime?  @map("opted_out_at")
@@ -217,9 +219,11 @@ model Lead {
   messages       Message[]
   waitlistOffers WaitlistOffer[]
   followUpSends  FollowUpSend[]
+  dailySends     DailyMessageSend[]
 
   @@index([status])
   @@index([createdAt])
+  @@index([firstInboundAt])
   @@index([needsHuman])
   @@map("leads")
 }
@@ -244,8 +248,10 @@ model LeadEvent {
 model Question {
   id              String        @id @default(uuid()) @db.Uuid
   step            Int           @unique
-  /// "name" | "age" | "course" | "batch" | "confirm"
+  /// "name" | "age" | "course" | "batch" | "confirm", or "custom_<hex>" for one an admin added
   key             String
+  /// Short name of a custom question ("Goal"), shown on the lead page and in filters.
+  title           String?       @db.VarChar(40)
   prompt          String
   inputType       QuestionInput @map("input_type")
   optionsSource   OptionsSource @map("options_source")
@@ -471,6 +477,50 @@ model FollowUpSend {
 
   @@index([followUpId, leadId, sentAt])
   @@map("follow_up_sends")
+}
+
+/// Bot script → Daily messages: a Meta-approved template sent on day `day` (1 = the IST date of the
+/// lead's first message) at `sendAt` IST, to the leads its `filter` matches.
+model DailyMessage {
+  id           String   @id @default(uuid()) @db.Uuid
+  day          Int
+  /// "10:30" IST, on the half hour (the cron runs every 30 min).
+  sendAt       String   @map("send_at") @db.VarChar(5)
+  templateName String   @map("template_name") @db.VarChar(512)
+  templateLang String   @map("template_lang") @db.VarChar(16)
+  /// The template as Meta approved it when saved (ApprovedTemplate): preview and placeholder order.
+  template     Json
+  /// Placeholder → what fills it, e.g. { "1": "name", "2": "payment_link" }.
+  params       Json
+  /// Header image for templates with an IMAGE header.
+  imageUrl     String?  @map("image_url")
+  /// DailyFilter: who gets it. {} = everyone.
+  filter       Json
+  isActive     Boolean  @default(true) @map("is_active")
+  /// Why the runner is holding it (template gone or changed in Meta). null = fine.
+  problem      String?
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  sends DailyMessageSend[]
+
+  @@index([day])
+  @@map("daily_messages")
+}
+
+/// One daily message claimed for one lead. Unique: a lead gets each daily message at most once.
+model DailyMessageSend {
+  id             String   @id @default(uuid()) @db.Uuid
+  dailyMessageId String   @map("daily_message_id") @db.Uuid
+  leadId         String   @map("lead_id") @db.Uuid
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  dailyMessage DailyMessage @relation(fields: [dailyMessageId], references: [id], onDelete: Cascade)
+  lead         Lead         @relation(fields: [leadId], references: [id], onDelete: Cascade)
+
+  @@unique([dailyMessageId, leadId])
+  @@index([leadId])
+  @@map("daily_message_sends")
 }
 
 model WebhookEvent {

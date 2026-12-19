@@ -2,9 +2,10 @@
 
 import { Controller, useFieldArray, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Loader2 } from 'lucide-react';
+import { Loader2, Trash2 } from 'lucide-react';
 import {
   Button,
+  ConfirmDialog,
   FormActions,
   FormField,
   Input,
@@ -15,9 +16,10 @@ import {
   Textarea,
   toast,
 } from '@/modules/core/components';
-import { saveQuestionAction } from '../services/actions';
+import { deleteQuestionAction, saveQuestionAction } from '../services/actions';
 import type { OptionsPreview, ScriptQuestion } from '../services/script';
 import { questionUpdateSchema, type QuestionUpdate } from '../types';
+import { ButtonFields } from './AddQuestionDialog';
 
 const INPUT_LABEL = { TEXT: 'Free text', BUTTONS: 'Buttons', LIST: 'List' } as const;
 const SOURCE_HINT = {
@@ -28,8 +30,18 @@ const SOURCE_HINT = {
     'Each button books the earliest open batch of that time (before or after 12 PM) in their course.',
 } as const;
 const CONFIRM_HINT = 'Their name, age, course and batch are listed above this message.';
+const CUSTOM_HINT = {
+  TEXT: 'Any reply is saved as the answer.',
+  BUTTONS: 'The lead taps one; a typed reply that matches a button counts too.',
+  LIST: '',
+} as const;
 
-/** One bot question: prompt, static option labels, on/off, and the list it sends (`preview`). */
+const isCustom = (q: ScriptQuestion) => q.key.startsWith('custom_');
+
+/** A question's name for staff: a custom one's short name, else its key ("Step 2: age"). */
+export const questionName = (q: ScriptQuestion) => (isCustom(q) ? (q.title ?? 'Question') : q.key);
+
+/** One bot question: prompt, option labels, on/off, and the list it sends (`preview`). */
 export function QuestionEditor({
   question: q,
   preview,
@@ -37,6 +49,7 @@ export function QuestionEditor({
   question: ScriptQuestion;
   preview?: OptionsPreview;
 }) {
+  const custom = isCustom(q);
   const {
     control,
     register,
@@ -46,26 +59,62 @@ export function QuestionEditor({
   } = useForm<QuestionUpdate>({
     resolver: zodResolver(questionUpdateSchema),
     defaultValues: {
+      ...(custom && { title: q.title ?? '' }),
       prompt: q.prompt,
       isActive: q.isActive,
       options: q.options.map((o) => ({ id: o.id, label: o.label })),
     },
   });
-  const { fields } = useFieldArray({ control, name: 'options' });
+  const { fields, append, remove } = useFieldArray({ control, name: 'options' });
 
   async function onSubmit(values: QuestionUpdate) {
     const res = await saveQuestionAction(q.id, values);
     if (!res.ok) return void toast.error(res.error);
-    toast.success(`Step ${q.step} saved`);
+    toast.success(`“${custom ? values.title : q.key}” saved`);
     reset(values);
   }
 
+  const description = custom
+    ? `Custom · ${INPUT_LABEL[q.inputType]}. ${CUSTOM_HINT[q.inputType]}`
+    : `${INPUT_LABEL[q.inputType]}. ${q.key === 'confirm' ? CONFIRM_HINT : SOURCE_HINT[q.optionsSource]}`;
+
   return (
     <SectionCard
-      title={`Step ${q.step}: ${q.key}`}
-      description={`${INPUT_LABEL[q.inputType]}. ${q.key === 'confirm' ? CONFIRM_HINT : SOURCE_HINT[q.optionsSource]}`}
+      title={`Step ${q.step}: ${questionName(q)}`}
+      description={description}
+      actions={
+        custom && (
+          <ConfirmDialog
+            trigger={
+              <Button variant="ghost" size="icon" aria-label={`Delete the ${q.title} question`}>
+                <Trash2 className="size-5" />
+              </Button>
+            }
+            tone="danger"
+            title={`Delete the “${q.title}” question?`}
+            description="Leads already asked keep their answers. Anyone waiting on it moves to the next question."
+            confirmLabel="Delete question"
+            onConfirm={async () => {
+              const res = await deleteQuestionAction(q.id);
+              if (!res.ok) return void toast.error(res.error);
+              toast.success(`“${q.title}” deleted`);
+            }}
+          />
+        )
+      }
     >
       <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-4" noValidate>
+        {custom && (
+          <FormField
+            id={`q-${q.id}-title`}
+            label="Short name"
+            required
+            help="Shown on the lead page and in filters."
+            error={errors.title?.message}
+          >
+            <Input id={`q-${q.id}-title`} aria-invalid={!!errors.title} {...register('title')} />
+          </FormField>
+        )}
         <FormField
           id={`q-${q.id}-prompt`}
           label="Message the bot sends"
@@ -80,7 +129,18 @@ export function QuestionEditor({
           />
         </FormField>
         {preview && <OptionsPreviewList preview={preview} />}
-        {fields.length > 0 && (
+        {custom && q.inputType === 'BUTTONS' && (
+          <ButtonFields
+            idPrefix={`q-${q.id}`}
+            fields={fields}
+            register={(i) => register(`options.${i}.label`)}
+            errors={(i) => errors.options?.[i]?.label?.message}
+            listError={errors.options?.message}
+            onAdd={() => append({ label: '' })}
+            onRemove={remove}
+          />
+        )}
+        {!custom && fields.length > 0 && (
           <div className="grid gap-4 sm:grid-cols-2">
             {fields.map((f, i) => (
               <FormField

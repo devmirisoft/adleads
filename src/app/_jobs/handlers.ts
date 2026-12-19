@@ -2,6 +2,7 @@ import 'server-only';
 import { after } from 'next/server';
 import { z } from 'zod';
 import { handleInbound } from '@/modules/bot';
+import { sendDailyMessageJob } from '@/modules/daily';
 import { recordLinkSent, sendInvite, sendNewLink, sendTrialLink } from '@/modules/enrollments';
 import {
   getWebhookEvent,
@@ -91,6 +92,9 @@ export const jobHandlers: JobHandlers = {
   async sendInvite(payload) {
     await sendInvite(id.parse(payload).enrollmentId);
   },
+
+  /** One daily message to one lead, claimed by the nudges cron. Never retried: see the handler. */
+  sendDailyMessage: sendDailyMessageJob,
 
   /** Bulk "Send payment links". Safe to retry: requestPayment reuses an unexpired link. */
   async requestPayment(payload) {

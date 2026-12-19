@@ -8,6 +8,7 @@ import {
   checkTemplate,
   checkText,
   WhatsAppApiError,
+  type MetaTemplate,
   type SendResult,
   type TemplateReview,
   type WhatsAppClient,
@@ -67,6 +68,31 @@ const templateResponse = z.object({
   rejected_reason: z.string().optional(),
 });
 
+const templateList = z.object({
+  data: z.array(
+    z.object({
+      name: z.string(),
+      language: z.string(),
+      category: z.string(),
+      status: z.string(),
+      parameter_format: z.string().optional(),
+      components: z
+        .array(
+          z.object({
+            type: z.string(),
+            format: z.string().optional(),
+            text: z.string().optional(),
+            buttons: z
+              .array(z.object({ type: z.string(), text: z.string(), url: z.string().optional() }))
+              .optional(),
+          }),
+        )
+        .catch([]),
+    }),
+  ),
+  paging: z.object({ next: z.string().optional() }).optional(),
+});
+
 /** Meta has more statuses (PAUSED, DISABLED, …): anything not approved or under review can't send. */
 function toReview(t: z.infer<typeof templateResponse>): TemplateReview {
   if (t.status === 'APPROVED') return { id: t.id, status: 'APPROVED' };
@@ -109,20 +135,40 @@ export const liveWhatsApp: WhatsAppClient = {
       },
     });
   },
-  async sendTemplate(to, name, lang, params) {
+  async sendTemplate(to, name, lang, params, extras = {}) {
     checkTemplate(name, lang);
+    // Meta rejects an empty parameter list, so a part without params sends no component.
+    const components = [
+      ...(extras.headerImageUrl
+        ? [
+            {
+              type: 'header',
+              parameters: [{ type: 'image', image: { link: extras.headerImageUrl } }],
+            },
+          ]
+        : []),
+      ...(params.length
+        ? [
+            {
+              type: 'body',
+              parameters: params.map((text, i) => ({
+                type: 'text',
+                text,
+                ...(extras.paramNames && { parameter_name: extras.paramNames[i] }),
+              })),
+            },
+          ]
+        : []),
+      ...(extras.urlButtons ?? []).map((b) => ({
+        type: 'button',
+        sub_type: 'url',
+        index: String(b.index),
+        parameters: [{ type: 'text', text: b.text }],
+      })),
+    ];
     return send(to, {
       type: 'template',
-      template: {
-        name,
-        language: { code: lang },
-        // Meta rejects an empty parameter list, so templates without params send no components.
-        ...(params.length && {
-          components: [
-            { type: 'body', parameters: params.map((text) => ({ type: 'text', text })) },
-          ],
-        }),
-      },
+      template: { name, language: { code: lang }, ...(components.length && { components }) },
     });
   },
   // Same endpoint as sending; Meta answers { success: true }. One call does both read and typing.
@@ -151,6 +197,28 @@ export const liveWhatsApp: WhatsAppClient = {
       ],
     });
     return toReview(templateResponse.parse(await graph(TEMPLATES_URL, { method: 'POST', body })));
+  },
+  async listTemplates() {
+    const found: MetaTemplate[] = [];
+    let url: string | undefined =
+      `${TEMPLATES_URL}?status=APPROVED&limit=100` +
+      '&fields=name,language,category,status,parameter_format,components';
+    // ponytail: 10 pages of 100. Raise it if the account ever holds more than 1,000 templates.
+    for (let page = 0; url && page < 10; page++) {
+      const { data, paging } = templateList.parse(await graph(url, { method: 'GET' }));
+      for (const t of data) {
+        if (t.status !== 'APPROVED') continue;
+        found.push({
+          name: t.name,
+          language: t.language,
+          category: t.category,
+          parameterFormat: t.parameter_format === 'NAMED' ? 'NAMED' : 'POSITIONAL',
+          components: t.components,
+        });
+      }
+      url = paging?.next;
+    }
+    return found;
   },
   async getTemplate(id) {
     const url = `${GRAPH_URL}/${encodeURIComponent(id)}?fields=id,status,rejected_reason`;

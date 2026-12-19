@@ -3,6 +3,7 @@ import { ExternalLink } from 'lucide-react';
 import { realtimePublicConfig } from '@/lib/realtime/client';
 import { paymentLinksAreFake } from '@/lib/config';
 import { CAN_ACT, requireUser } from '@/modules/auth';
+import { listQuestions } from '@/modules/bot';
 import {
   Button,
   DateTime,
@@ -61,14 +62,18 @@ export default async function LeadPage({ params }: PageProps<'/leads/[id]'>) {
   if (!lead) notFound();
 
   const canAct = CAN_ACT.includes(user.role);
-  const [chat, windowOpen, staff, openBatches, payable, seatOffer] = await Promise.all([
+  const [chat, windowOpen, staff, openBatches, payable, seatOffer, questions] = await Promise.all([
     listMessages(id),
     isWindowOpen(lead),
     userNames(),
     canAct ? listOpenBatches() : [],
     canAct ? listPayableEnrollments() : [],
     currentOffer(id),
+    listQuestions(),
   ]);
+  // Custom questions are named by staff ("Goal"); built-in ones by ANSWER_LABEL.
+  const answerLabel = (key: string) =>
+    ANSWER_LABEL[key] ?? questions.find((q) => q.key === key)?.title ?? 'Removed question';
   const name = leadName(lead);
   const { messages } = chat;
   const lastIn = messages.findLast((m) => m.direction === 'IN');
@@ -181,7 +186,7 @@ export default async function LeadPage({ params }: PageProps<'/leads/[id]'>) {
             {lead.answers.length ? (
               <KeyValueList
                 items={lead.answers.map((a) => ({
-                  label: ANSWER_LABEL[a.questionKey] ?? a.questionKey,
+                  label: answerLabel(a.questionKey),
                   value: a.answerLabel,
                 }))}
               />

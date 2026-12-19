@@ -1,14 +1,16 @@
 import { paymentLinksAreFake } from '@/lib/config';
-import { ADMIN_ONLY, CAN_ACT, requireUser } from '@/modules/auth';
+import { CAN_ACT, requireUser } from '@/modules/auth';
 import { listAllBatches, listCourses } from '@/modules/batches';
 import { ExportButton, PageHeader } from '@/modules/core/components';
 import { flatParams } from '@/modules/core/utils';
-import { FollowUpsCard, listFollowUps, sendsRightAway } from '@/modules/followups';
+// Age-tab follow-ups paused 2026-12-18: replaced by Bot script → Daily messages. The module, its
+// tables and saved messages stay; uncomment the lines marked "follow-ups" here and in
+// api/cron/nudges to bring them back.
+// import { ADMIN_ONLY } from '@/modules/auth'; // follow-ups
+// import { FollowUpsCard, listFollowUps, sendsRightAway } from '@/modules/followups'; // follow-ups
 import {
-  AGE_LABEL,
+  // AGE_LABEL, LEAD_STAGE_KEYS, LEAD_STAGES, // follow-ups
   ImportLeadsDialog,
-  LEAD_STAGE_KEYS,
-  LEAD_STAGES,
   LeadFilterBar,
   leadFiltersSchema,
   LeadsTable,
@@ -17,18 +19,18 @@ import {
 import { listStaff } from '@/modules/settings';
 import { sendPaymentLinks } from '../../_jobs/actions';
 
-const STAGE_OPTIONS = LEAD_STAGE_KEYS.map((s) => ({ value: s, label: LEAD_STAGES[s].label }));
+// const STAGE_OPTIONS = LEAD_STAGE_KEYS.map((s) => ({ value: s, label: LEAD_STAGES[s].label })); // follow-ups
 
 export default async function LeadsPage({ searchParams }: PageProps<'/leads'>) {
   const user = await requireUser();
   const canAct = CAN_ACT.includes(user.role);
   const filters = leadFiltersSchema.parse(flatParams(await searchParams));
-  const [result, courses, batches, staff, followUps] = await Promise.all([
+  const [result, courses, batches, staff /* , followUps */] = await Promise.all([
     listLeads(filters),
     listCourses(),
     listAllBatches(),
     listStaff(),
-    filters.age ? listFollowUps(filters.age) : [],
+    // filters.age ? listFollowUps(filters.age) : [], // follow-ups
   ]);
 
   return (
@@ -46,6 +48,7 @@ export default async function LeadsPage({ searchParams }: PageProps<'/leads'>) {
         }
       />
       <LeadFilterBar courses={courses} batches={batches} />
+      {/* follow-ups
       {filters.age && (
         <FollowUpsCard
           age={filters.age}
@@ -56,6 +59,7 @@ export default async function LeadsPage({ searchParams }: PageProps<'/leads'>) {
           canEdit={ADMIN_ONLY.includes(user.role)}
         />
       )}
+      */}
       <LeadsTable
         data={result.items}
         total={result.total}

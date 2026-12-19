@@ -12,7 +12,10 @@ export {
   WhatsAppLimitError,
   type Button,
   type ListRow,
+  type MetaTemplate,
+  type MetaTemplateComponent,
   type NewTemplate,
   type SendResult,
+  type TemplateExtras,
   type TemplateReview,
 } from './types';

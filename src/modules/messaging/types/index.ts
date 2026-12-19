@@ -37,6 +37,8 @@ export type MessageBody = {
   name?: string;
   language?: string;
   params?: string[];
+  /** Template header image (Daily messages). */
+  imageUrl?: string;
   /** Bot bookkeeping: this message re-asked step N after an invalid answer. */
   retryStep?: number;
   /** Staff thread: the browser's id for its optimistic bubble, so the saved row can replace it. */
@@ -68,3 +70,25 @@ export type ChatPage = {
 /** Pushed on a lead's channel. `refetch`: the row was too big to push, so fetch it. */
 export type ChatEvent =
   { message: ChatMessage; refetch?: never } | { refetch: true; message?: never };
+
+/**
+ * An approved Meta template, in the shape Daily messages uses. `placeholders` are what has to be
+ * filled, in sending order: body ones ("1", "2" or "first_name"), then URL buttons ("button_0").
+ */
+export type ApprovedTemplate = {
+  name: string;
+  lang: string;
+  /** UTILITY | MARKETING | AUTHENTICATION */
+  category: string;
+  /** NONE | TEXT | IMAGE | VIDEO | DOCUMENT | LOCATION */
+  header: string;
+  headerText?: string;
+  body: string;
+  footer?: string;
+  /** `url` for URL buttons, e.g. "https://rzp.io/{{1}}". */
+  buttons: { type: string; text: string; url?: string }[];
+  named: boolean;
+  placeholders: string[];
+  /** Why Daily messages can't send it yet; undefined = it can. */
+  unsupported?: string;
+};

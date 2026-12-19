@@ -154,22 +154,37 @@ export function sendTemplate<N extends TemplateName>(
 }
 
 /**
- * A template approved at runtime, not one of TEMPLATES (follow-ups written in the app).
- * `text` is our copy with the params filled in, so the chat thread reads naturally.
+ * A template approved at runtime, not one of TEMPLATES (follow-ups and Daily messages, set up in
+ * the app). `text` is the body with the params filled in, so the chat thread reads naturally.
  */
 export function sendApprovedTemplate(
   leadId: string,
-  t: { name: string; params: string[]; text: string },
+  t: {
+    name: string;
+    params: string[];
+    text: string;
+    /** Default "en". */
+    lang?: string;
+    paramNames?: string[];
+    imageUrl?: string;
+    urlButtons?: { index: number; text: string }[];
+  },
   opts: SendOptions,
 ) {
+  const lang = t.lang ?? 'en';
   return deliver(
     leadId,
     {
       type: 'TEMPLATE',
       templateName: t.name,
-      body: { name: t.name, language: 'en', params: t.params, text: t.text },
+      body: { name: t.name, language: lang, params: t.params, text: t.text, imageUrl: t.imageUrl },
     },
-    (to) => whatsapp.sendTemplate(to, t.name, 'en', t.params),
+    (to) =>
+      whatsapp.sendTemplate(to, t.name, lang, t.params, {
+        paramNames: t.paramNames,
+        headerImageUrl: t.imageUrl,
+        urlButtons: t.urlButtons,
+      }),
     opts,
   );
 }
