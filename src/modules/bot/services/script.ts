@@ -201,7 +201,10 @@ export async function scriptPreview(): Promise<Record<'course' | 'batch', Option
     batch: {
       button: 'Morning and Evening buttons',
       groups: courses.map((c, i) => ({
-        heading: `In ${c.name}`,
+        heading:
+          timeSlots(batches[i]).length === 1
+            ? `In ${c.name}: only one time open, booked without asking`
+            : `In ${c.name}`,
         rows: timeSlots(batches[i]).map((s) => ({
           title: s.title,
           description: slotDescription(s.batch),

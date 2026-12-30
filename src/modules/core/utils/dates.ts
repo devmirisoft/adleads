@@ -96,3 +96,15 @@ export function formatTime(hhmm: string): string {
   const [h, m] = hhmm.split(':').map(Number);
   return `${((h + 11) % 12) + 1}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`;
 }
+
+/**
+ * Stored when staff leave a batch's times or last day blank: the class link works all day on class
+ * days, and the batch never ends. Dates are "yyyy-MM-dd".
+ */
+export const ALL_DAY_START = '00:00';
+export const ALL_DAY_END = '23:59';
+export const NO_END_DATE = '2099-12-31';
+
+/** " at 7:00 PM IST", or "" for a batch with no start time: append to the days or date in messages. */
+export const atClassTime = (startTime: string) =>
+  startTime === ALL_DAY_START ? '' : ` at ${formatTime(startTime)} IST`;

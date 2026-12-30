@@ -2,6 +2,7 @@ import 'server-only';
 import { z } from 'zod';
 import type { DailyMessage } from '@/generated/prisma/client';
 import { now } from '@/lib/clock';
+import { publicAppUrl } from '@/lib/config';
 import { db } from '@/lib/db';
 import { enqueueMany } from '@/modules/jobs';
 import {
@@ -9,7 +10,7 @@ import {
   sendApprovedTemplate,
   type ApprovedTemplate,
 } from '@/modules/messaging';
-import { buildSend, dueAt, leadDayRange } from '../utils';
+import { buildSend, dueAt, leadDayRange, linkButtonProblem } from '../utils';
 import { filterWhere, VALUE_INCLUDE, valuesFor } from './leads';
 import { readMessage } from './queries';
 
@@ -27,7 +28,7 @@ function problemWith(m: ReturnType<typeof readMessage>, templates: ApprovedTempl
     live.placeholders.join() !== m.template.placeholders.join();
   return changed
     ? 'This template changed in WhatsApp Manager. Open the message and save it again.'
-    : null;
+    : linkButtonProblem(live.buttons, m.params, publicAppUrl);
 }
 
 /**

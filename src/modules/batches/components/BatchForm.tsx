@@ -27,6 +27,7 @@ import {
 import { saveBatchAction } from '../services/actions';
 import type { BatchListItem } from '../services/queries';
 import type { LinkKind } from '@/modules/core/types';
+import { ALL_DAY_END, ALL_DAY_START, NO_END_DATE } from '@/modules/core/utils';
 import { batchInputSchema, type BatchInput, type LinkChange, type SendNewLink } from '../types';
 
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -73,11 +74,10 @@ export function BatchFormDialog({ open, onOpenChange, courses, batch, sendNewLin
           courseId: batch.courseId,
           name: batch.name,
           daysOfWeek: batch.daysOfWeek,
-          startTime: batch.startTime,
-          endTime: batch.endTime,
+          startTime: batch.startTime === ALL_DAY_START ? '' : batch.startTime,
+          endTime: batch.endTime === ALL_DAY_END ? '' : batch.endTime,
           startDate: ymd(batch.startDate),
-          endDate: ymd(batch.endDate),
-          zoomHostUser: batch.zoomHostUser ?? '',
+          endDate: ymd(batch.endDate) === NO_END_DATE ? '' : ymd(batch.endDate),
           trialLink: batch.trialLink ?? '',
           paidLink: batch.paidLink ?? '',
         }
@@ -167,7 +167,12 @@ export function BatchFormDialog({ open, onOpenChange, courses, batch, sendNewLin
               />
             </FormField>
             <div className="grid gap-4 sm:grid-cols-2">
-              <FormField id="b-start" label="Starts at" required error={errors.startTime?.message}>
+              <FormField
+                id="b-start"
+                label="Starts at"
+                help="Blank = the class link works all day"
+                error={errors.startTime?.message}
+              >
                 <Input
                   id="b-start"
                   type="time"
@@ -175,7 +180,12 @@ export function BatchFormDialog({ open, onOpenChange, courses, batch, sendNewLin
                   {...register('startTime')}
                 />
               </FormField>
-              <FormField id="b-end" label="Ends at" required error={errors.endTime?.message}>
+              <FormField
+                id="b-end"
+                label="Ends at"
+                help="Blank = end of the day"
+                error={errors.endTime?.message}
+              >
                 <Input
                   id="b-end"
                   type="time"
@@ -183,7 +193,12 @@ export function BatchFormDialog({ open, onOpenChange, courses, batch, sendNewLin
                   {...register('endTime')}
                 />
               </FormField>
-              <FormField id="b-from" label="First day" required error={errors.startDate?.message}>
+              <FormField
+                id="b-from"
+                label="First day"
+                help="Blank = today"
+                error={errors.startDate?.message}
+              >
                 <Input
                   id="b-from"
                   type="date"
@@ -191,26 +206,17 @@ export function BatchFormDialog({ open, onOpenChange, courses, batch, sendNewLin
                   {...register('startDate')}
                 />
               </FormField>
-              <FormField id="b-to" label="Last day" required error={errors.endDate?.message}>
+              <FormField
+                id="b-to"
+                label="Last day"
+                help="Blank = no end"
+                error={errors.endDate?.message}
+              >
                 <Input
                   id="b-to"
                   type="date"
                   aria-invalid={!!errors.endDate}
                   {...register('endDate')}
-                />
-              </FormField>
-              <FormField
-                id="b-host"
-                label="Zoom host email"
-                required
-                help="One host can't run two batches at once"
-                error={errors.zoomHostUser?.message}
-              >
-                <Input
-                  id="b-host"
-                  type="email"
-                  aria-invalid={!!errors.zoomHostUser}
-                  {...register('zoomHostUser')}
                 />
               </FormField>
             </div>

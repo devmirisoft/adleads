@@ -1,10 +1,12 @@
 import { NextRequest } from 'next/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { GET } from '@/app/j/[id]/route';
+import { GET as GET_PAY } from '@/app/j/[id]/pay/route';
 import { GET as GET_VIDEO } from '@/app/j/[id]/v/[n]/route';
 import { formatHour, istTime } from '@/modules/core/utils';
 import { clicksByHour, getClassLinkClicks, periodRange } from '@/modules/dashboard';
 import { assignSeat, sendNewLink, sendTrialLink } from '@/modules/enrollments';
+import { VALUE_INCLUDE, valuesFor } from '@/modules/daily/services/leads';
 import { runCourseLinks } from '@/modules/payments';
 import {
   isCountedTap,
@@ -46,6 +48,10 @@ const tapVideo = (id: string, n: string) =>
     new NextRequest(`https://app.test/j/${id}/v/${n}`, { headers: { 'user-agent': CHROME } }),
     { params: Promise.resolve({ id, n }) },
   );
+const tapPay = (id: string) =>
+  GET_PAY(new NextRequest(`https://app.test/j/${id}/pay`, { headers: { 'user-agent': CHROME } }), {
+    params: Promise.resolve({ id }),
+  });
 
 describe('istTime', () => {
   it('is the instant of an IST wall-clock time on a date', () => {
@@ -257,8 +263,40 @@ describe.skipIf(!hasTestDb)('tracked class links', () => {
     expect(await db.linkClick.count()).toBe(1);
 
     await db.enrollment.update({ where: { id: enrollmentId }, data: { status: 'PAID' } });
+    clock.at = ist('2026-11-24T19:30'); // next day: today's one tap is used up
     expect((await tap(enrollmentId)).headers.get('location')).toBe(PAID_LINK);
     expect(await db.linkClick.count()).toBe(2);
+  });
+
+  it('a class or video link opens once per IST day; later taps that day go to our chat', async () => {
+    const { enrollmentId, batch } = await trial();
+    await db.course.update({
+      where: { id: batch.courseId },
+      data: { links: ['https://v.example/1'] },
+    });
+    await db.enrollment.update({ where: { id: enrollmentId }, data: { lastLinkDay: 1 } });
+    const chat = /^https:\/\/(wa\.me\/|app\.test\/contact$)/;
+
+    await tap(enrollmentId, { ua: 'WhatsApp/2.23.20.0 A' }); // the preview doesn't use it up
+    expect((await tap(enrollmentId)).headers.get('location')).toBe(TRIAL_LINK);
+    expect((await tap(enrollmentId)).headers.get('location')).toMatch(chat);
+    expect((await tapVideo(enrollmentId, '1')).headers.get('location')).toBe('https://v.example/1');
+    expect((await tapVideo(enrollmentId, '1')).headers.get('location')).toMatch(chat);
+
+    clock.at = ist('2026-11-24T19:30');
+    expect((await tap(enrollmentId)).headers.get('location')).toBe(TRIAL_LINK);
+    expect(
+      await db.linkClick.findMany({
+        select: { video: true, blocked: true },
+        orderBy: { id: 'asc' },
+      }),
+    ).toEqual([
+      { video: null, blocked: null },
+      { video: null, blocked: 'used' },
+      { video: 1, blocked: null },
+      { video: 1, blocked: 'used' },
+      { video: null, blocked: null },
+    ]);
   });
 
   it('after the trial ends it goes to paying; a made-up id goes to us and saves nothing', async () => {
@@ -330,6 +368,70 @@ describe.skipIf(!hasTestDb)('tracked class links', () => {
       { video: 2, blocked: 'closed' },
       { video: 1, blocked: 'expired' },
     ]);
+  });
+
+  it('daily messages send personal class and payment links, by stage', async () => {
+    const { lead, enrollmentId } = await trial();
+    const links = async () => {
+      const row = await db.lead.findUniqueOrThrow({
+        where: { id: lead.id },
+        include: VALUE_INCLUDE,
+      });
+      const { class_link, payment_link } = valuesFor(row);
+      return { class_link, payment_link };
+    };
+    const set = (status: 'EXPIRED' | 'PAID' | 'CANCELLED') =>
+      db.enrollment.update({ where: { id: enrollmentId }, data: { status } });
+    const classLink = personal(enrollmentId);
+    const payLink = `${classLink}/pay`;
+    expect(await links()).toEqual({}); // neither has been sent or created yet
+
+    await db.enrollment.update({ where: { id: enrollmentId }, data: { zoomJoinUrl: TRIAL_LINK } });
+    await db.payment.create({
+      data: {
+        enrollmentId,
+        amountPaise: 299_900,
+        method: 'RAZORPAY',
+        status: 'CREATED',
+        razorpayLinkUrl: 'https://rzp.example/abc',
+      },
+    });
+    expect(await links()).toEqual({ class_link: classLink, payment_link: payLink });
+    await set('EXPIRED');
+    expect(await links()).toEqual({ payment_link: payLink });
+    await set('PAID');
+    expect(await links()).toEqual({ class_link: classLink });
+    await set('CANCELLED');
+    expect(await links()).toEqual({});
+  });
+
+  it('a payment link tap opens their Razorpay link until they pay, and isn’t a class tap', async () => {
+    const { enrollmentId } = await trial();
+    const goesTo = async () => (await tapPay(enrollmentId)).headers.get('location');
+    expect(await goesTo()).toBe('https://app.test/#pricing'); // no open link
+    await db.payment.create({
+      data: {
+        enrollmentId,
+        amountPaise: 299_900,
+        method: 'RAZORPAY',
+        status: 'CREATED',
+        razorpayLinkUrl: 'https://rzp.example/abc',
+      },
+    });
+    expect(await goesTo()).toBe('https://rzp.example/abc');
+    await db.enrollment.update({ where: { id: enrollmentId }, data: { status: 'PAID' } });
+    expect(await goesTo()).toMatch(/^https:\/\/(wa\.me\/|app\.test\/contact$)/);
+    expect(
+      await db.linkClick.findMany({
+        select: { video: true, blocked: true },
+        orderBy: { id: 'asc' },
+      }),
+    ).toEqual([
+      { video: 0, blocked: null },
+      { video: 0, blocked: null },
+      { video: 0, blocked: 'closed' },
+    ]);
+    expect((await getClassLinkClicks(null)).people).toEqual([]);
   });
 
   it('a new batch link needs no message: the personal link already forwards to it', async () => {

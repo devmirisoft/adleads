@@ -92,7 +92,7 @@ export default async function ScriptPage() {
           {OTHER_REPLIES.map(message)}
         </TabsContent>
         <TabsContent value="courses" className="mt-4">
-          <CoursesTable courses={courses} />
+          <CoursesTable courses={courses} templates={templates} />
         </TabsContent>
       </Tabs>
     </>

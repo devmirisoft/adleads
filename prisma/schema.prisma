@@ -137,6 +137,8 @@ model Course {
   /// Sent one at a time, in order: link 1 on the trial's first day, then one every linkIntervalDays.
   links            String[] @default([])
   linkIntervalDays Int      @default(1) @map("link_interval_days")
+  /// Approved WhatsApp template the links go out in (linkTemplateSchema). null = the built-in course_link.
+  linkTemplate     Json?    @map("link_template")
   createdAt        DateTime @default(now()) @map("created_at")
   updatedAt        DateTime @updatedAt @map("updated_at")
 
@@ -329,15 +331,16 @@ model Enrollment {
   @@map("enrollments")
 }
 
-/// A lead tapping their personal class link (/j/<enrollmentId>) or course video link
-/// (/j/<enrollmentId>/v/<n>). Link-preview bots and signed-in staff aren't counted.
+/// A lead tapping their personal class link (/j/<enrollmentId>), course video link
+/// (/j/<enrollmentId>/v/<n>) or payment link (/j/<enrollmentId>/pay). Link-preview bots and signed-in staff aren't counted.
 model LinkClick {
   id           BigInt   @id @default(autoincrement())
   enrollmentId String   @map("enrollment_id") @db.Uuid
   clickedAt    DateTime @default(now()) @map("clicked_at")
-  /// Course video number (1 = first); null = the live class link.
+  /// Course video number (1 = first); 0 = the payment link; null = the live class link.
   video        Int?
-  /// Why the tap didn't reach the class or video: expired | closed | not_now. null = it got through.
+  /// Why the tap didn't reach the class or video: expired | closed | not_now | used (already opened
+  /// that IST day). null = it got through.
   blocked      String?  @db.VarChar(16)
 
   enrollment Enrollment @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)

@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { Controller, useFieldArray, useForm } from 'react-hook-form';
+import { Controller, useFieldArray, useForm, useWatch, type Control } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import {
   BookOpen,
@@ -34,6 +34,11 @@ import {
   Input,
   Label,
   Money,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
   Switch,
   Textarea,
   toast,
@@ -41,22 +46,155 @@ import {
 } from '@/modules/core/components';
 import { deleteCourseAction, saveCourseAction } from '../services/actions';
 import type { CourseListItem } from '../services/queries';
-import { courseInputSchema, type CourseInput } from '../types';
+import {
+  courseInputSchema,
+  LINK_TEMPLATE_VALUE_KEYS,
+  LINK_TEMPLATE_VALUES,
+  linkTemplateSchema,
+  type CourseInput,
+  type LinkTemplate,
+  type TemplateChoice,
+} from '../types';
+
+/** Radix Select has no empty value: this stands for "the built-in message". */
+const BUILT_IN = 'built-in';
+const templateKey = (t: { name: string; lang: string }) => `${t.name}:${t.lang}`;
+const savedTemplate = (c: CourseListItem) => {
+  const r = linkTemplateSchema.safeParse(c.linkTemplate);
+  return r.success ? r.data : null;
+};
+/** Header images and link buttons need values a course link doesn't have. */
+const fitsCourseLinks = (t: TemplateChoice) =>
+  !t.unsupported && t.header !== 'IMAGE' && t.placeholders.every((p) => !p.startsWith('button_'));
+const fillSamples = (t: LinkTemplate) =>
+  t.body.replace(/\{\{\s*(\w+)\s*\}\}/g, (whole, key: string) => {
+    const v = t.params[key];
+    return v ? LINK_TEMPLATE_VALUES[v].sample : whole;
+  });
+
+/** Which approved template the links go out in, and what fills each {{…}}. */
+function LinkTemplateField({
+  control,
+  templates,
+  onChange,
+  error,
+}: {
+  control: Control<CourseInput>;
+  /** null: Meta's list couldn't be loaded. */
+  templates: TemplateChoice[] | null;
+  onChange: (t: LinkTemplate | null) => void;
+  error?: string;
+}) {
+  const current = useWatch({ control, name: 'linkTemplate' });
+  const usable = (templates ?? []).filter(fitsCourseLinks);
+  // The saved one stays listed when Meta's list doesn't have it (or couldn't be loaded).
+  const options =
+    current && !usable.some((t) => templateKey(t) === templateKey(current))
+      ? [{ ...current, category: 'saved' }, ...usable]
+      : usable;
+
+  return (
+    <div className="flex flex-col gap-4">
+      <FormField
+        id="c-template"
+        label="Message template"
+        help={
+          templates === null
+            ? 'Couldn’t load templates from WhatsApp. Try again later; the saved choice is kept.'
+            : 'Approved templates from WhatsApp Manager. Built-in = “Hi Priya, here is today’s video…”'
+        }
+        error={error}
+      >
+        <Select
+          value={current ? templateKey(current) : BUILT_IN}
+          onValueChange={(v) => {
+            const t = options.find((x) => templateKey(x) === v);
+            if (!t) return onChange(null);
+            onChange({
+              name: t.name,
+              lang: t.lang,
+              named: t.named,
+              body: t.body,
+              placeholders: t.placeholders,
+              // A head start: the first {{…}} is usually the name.
+              params: t.placeholders[0] ? { [t.placeholders[0]]: 'name' } : {},
+            });
+          }}
+        >
+          <SelectTrigger id="c-template" className="w-full">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={BUILT_IN}>Built-in course link message</SelectItem>
+            {options.map((t) => (
+              <SelectItem key={templateKey(t)} value={templateKey(t)}>
+                {t.name} · {t.category.toLowerCase()}
+                {t.lang !== 'en' && ` · ${t.lang}`}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </FormField>
+      {current && (
+        <>
+          <p className="rounded-lg bg-muted p-3 text-sm whitespace-pre-wrap">
+            {fillSamples(current)}
+          </p>
+          {current.placeholders.length > 0 && (
+            <div className="grid gap-4 sm:grid-cols-2">
+              {current.placeholders.map((p) => (
+                <FormField key={p} id={`c-param-${p}`} label={`What fills {{${p}}}`} required>
+                  <Select
+                    value={current.params[p] ?? ''}
+                    onValueChange={(v) =>
+                      onChange({
+                        ...current,
+                        params: { ...current.params, [p]: v as LinkTemplate['params'][string] },
+                      })
+                    }
+                  >
+                    <SelectTrigger id={`c-param-${p}`} className="w-full">
+                      <SelectValue placeholder="Choose" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {LINK_TEMPLATE_VALUE_KEYS.map((k) => (
+                        <SelectItem key={k} value={k}>
+                          {LINK_TEMPLATE_VALUES[k].label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </FormField>
+              ))}
+            </div>
+          )}
+          <p className="text-xs text-muted-foreground">
+            A lead with no value for one of these (class time on an all-day batch, say) gets the
+            built-in message instead. The video link is their personal one, so taps are counted.
+          </p>
+        </>
+      )}
+    </div>
+  );
+}
 
 function CourseFormDialog({
   open,
   onOpenChange,
   course,
+  templates,
 }: {
   open: boolean;
   onOpenChange: (o: boolean) => void;
   course?: CourseListItem;
+  templates: TemplateChoice[] | null;
 }) {
   const {
     control,
     register,
     handleSubmit,
     reset,
+    setValue,
     formState: { errors, isSubmitting },
   } = useForm<CourseInput>({
     resolver: zodResolver(courseInputSchema),
@@ -70,8 +208,16 @@ function CourseFormDialog({
           isActive: course.isActive,
           links: course.links.map((url) => ({ url })),
           linkIntervalDays: course.linkIntervalDays,
+          linkTemplate: savedTemplate(course),
         }
-      : { trialDays: null, sortOrder: 0, isActive: true, links: [], linkIntervalDays: 1 },
+      : {
+          trialDays: null,
+          sortOrder: 0,
+          isActive: true,
+          links: [],
+          linkIntervalDays: 1,
+          linkTemplate: null,
+        },
   });
   const { fields, append, remove } = useFieldArray({ control, name: 'links' });
 
@@ -182,6 +328,12 @@ function CourseFormDialog({
                 {...register('linkIntervalDays', { valueAsNumber: true })}
               />
             </FormField>
+            <LinkTemplateField
+              control={control}
+              templates={templates}
+              onChange={(t) => setValue('linkTemplate', t, { shouldDirty: true })}
+              error={errors.linkTemplate?.message}
+            />
             {fields.map((f, i) => (
               <FormField
                 key={f.id}
@@ -248,9 +400,19 @@ function CourseFormDialog({
   );
 }
 
-function RowActions({ course }: { course: CourseListItem }) {
+function RowActions({
+  course,
+  templates,
+}: {
+  course: CourseListItem;
+  templates: TemplateChoice[] | null;
+}) {
   const [dialog, setDialog] = useState<'edit' | 'delete' | null>(null);
-  const unused = course._count.batches === 0 && course._count.leads === 0;
+  const { batches, leads } = course._count;
+  const affected =
+    batches || leads
+      ? `Its ${batches === 1 ? '1 batch' : `${batches} batches`} and their enrollments and payments are deleted too. ${leads === 1 ? '1 lead keeps' : `${leads} leads keep`} their record but lose this course. This can’t be undone.`
+      : 'It has no batches or leads yet, so nothing else is affected.';
   return (
     <>
       <DropdownMenu>
@@ -261,24 +423,23 @@ function RowActions({ course }: { course: CourseListItem }) {
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
           <DropdownMenuItem onSelect={() => setDialog('edit')}>Edit course</DropdownMenuItem>
-          {unused && (
-            <DropdownMenuItem variant="destructive" onSelect={() => setDialog('delete')}>
-              Delete course
-            </DropdownMenuItem>
-          )}
+          <DropdownMenuItem variant="destructive" onSelect={() => setDialog('delete')}>
+            Delete course
+          </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
       <CourseFormDialog
         open={dialog === 'edit'}
         onOpenChange={(o) => setDialog(o ? 'edit' : null)}
         course={course}
+        templates={templates}
       />
       <ConfirmDialog
         open={dialog === 'delete'}
         onOpenChange={(o) => setDialog(o ? 'delete' : null)}
         tone="danger"
         title={`Delete ${course.name}?`}
-        description="It has no batches or leads yet, so nothing else is affected."
+        description={affected}
         confirmLabel="Delete course"
         onConfirm={async () => {
           const res = await deleteCourseAction(course.id);
@@ -290,13 +451,15 @@ function RowActions({ course }: { course: CourseListItem }) {
   );
 }
 
-/** "No links" · "1 link, daily" · "12 links, every 2 days". */
-const linksLabel = ({ links, linkIntervalDays: d }: CourseListItem) =>
-  links.length === 0
-    ? 'No links'
-    : `${links.length} link${links.length === 1 ? '' : 's'}, ${d === 1 ? 'daily' : `every ${d} days`}`;
+/** "No links" · "1 link, daily" · "12 links, every 2 days · everydayclass". */
+function linksLabel(c: CourseListItem) {
+  const { links, linkIntervalDays: d } = c;
+  if (links.length === 0) return 'No links';
+  const t = savedTemplate(c);
+  return `${links.length} link${links.length === 1 ? '' : 's'}, ${d === 1 ? 'daily' : `every ${d} days`}${t ? ` · ${t.name}` : ''}`;
+}
 
-const columns: DataTableColumn<CourseListItem>[] = [
+const columnsFor = (templates: TemplateChoice[] | null): DataTableColumn<CourseListItem>[] => [
   {
     id: 'name',
     header: 'Course',
@@ -315,13 +478,21 @@ const columns: DataTableColumn<CourseListItem>[] = [
   {
     id: 'actions',
     header: () => <span className="sr-only">Actions</span>,
-    cell: ({ row }) => <RowActions course={row.original} />,
+    cell: ({ row }) => <RowActions course={row.original} templates={templates} />,
   },
 ];
 
 /** Courses CRUD (ADMIN, Bot script page). */
-export function CoursesTable({ courses }: { courses: CourseListItem[] }) {
+export function CoursesTable({
+  courses,
+  templates,
+}: {
+  courses: CourseListItem[];
+  /** Approved WhatsApp templates; null when Meta's list couldn't be loaded. */
+  templates: TemplateChoice[] | null;
+}) {
   const [adding, setAdding] = useState(false);
+  const columns = columnsFor(templates);
   return (
     <div className="flex flex-col gap-4">
       <FormActions>
@@ -341,7 +512,7 @@ export function CoursesTable({ courses }: { courses: CourseListItem[] }) {
           subtitle: c.description ? (
             <span className="text-muted-foreground">{c.description}</span>
           ) : undefined,
-          actions: <RowActions course={c} />,
+          actions: <RowActions course={c} templates={templates} />,
           meta: [
             { icon: IndianRupee, label: <Money paise={c.feePaise} /> },
             {
@@ -364,7 +535,7 @@ export function CoursesTable({ courses }: { courses: CourseListItem[] }) {
           />
         }
       />
-      <CourseFormDialog open={adding} onOpenChange={setAdding} />
+      <CourseFormDialog open={adding} onOpenChange={setAdding} templates={templates} />
     </div>
   );
 }

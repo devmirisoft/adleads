@@ -15,6 +15,7 @@ import {
 import {
   applyStatus,
   parseMetaWebhook,
+  sendApprovedTemplate,
   sendTemplate,
   TEMPLATE_NAMES,
   type TemplateName,
@@ -26,6 +27,17 @@ import { handleRazorpayEvent, requestPayment } from '@/modules/payments';
 
 const id = z.object({ enrollmentId: z.uuid() });
 const newLink = z.object({ enrollmentId: z.uuid(), link: z.enum(['trial', 'paid']) });
+const approvedMessage = z.object({
+  leadId: z.uuid(),
+  approved: z.object({
+    name: z.string().min(1),
+    lang: z.string().min(1),
+    params: z.array(z.string().min(1)),
+    paramNames: z.array(z.string()).optional(),
+    text: z.string(),
+  }),
+  sentBy: z.string().default('cron'),
+});
 
 /** Rows queued before the Zoom API was removed: there is nothing left to do for them. */
 const retiredZoomJob = async () => 'Skipped: the Zoom API was removed';
@@ -69,6 +81,15 @@ export const jobHandlers: JobHandlers = {
   async sendMessage(payload) {
     const link = newLink.safeParse(payload);
     if (link.success) return sendNewLink(link.data.enrollmentId, link.data.link);
+
+    // A course link in the course's own approved template, already filled by sendCourseLinks.
+    const custom = approvedMessage.safeParse(payload);
+    if (custom.success) {
+      const sent = await sendApprovedTemplate(custom.data.leadId, custom.data.approved, {
+        sentBy: custom.data.sentBy,
+      });
+      return sent ? undefined : 'Skipped: the lead opted out';
+    }
 
     const p = z
       .object({

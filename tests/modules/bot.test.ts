@@ -49,6 +49,24 @@ async function startAndName() {
   await say({ kind: 'text', text: 'Rahul Sharma' });
 }
 
+/**
+ * A morning batch beside the seeded evening one, so the lead gets Morning / Evening buttons.
+ * With only one time open the bot books it without asking.
+ */
+const addMorning = async () =>
+  db.batch.create({
+    data: {
+      courseId: (await db.course.findFirstOrThrow({ orderBy: { sortOrder: 'asc' } })).id,
+      name: 'Morning Mon–Fri',
+      daysOfWeek: [1, 2, 3, 4, 5],
+      startTime: '07:00',
+      endTime: '08:00',
+      startDate: new Date('2026-01-01'),
+      endDate: new Date('2099-12-31'),
+      trialLink: TRIAL_LINK,
+    },
+  });
+
 describe.skipIf(!hasTestDb)('bot engine', () => {
   let ids: Awaited<ReturnType<typeof seedBasics>>;
   beforeEach(async () => {
@@ -57,6 +75,7 @@ describe.skipIf(!hasTestDb)('bot engine', () => {
   });
 
   it('full script: Hi → name → course → Evening → Confirm → trial link', async () => {
+    await addMorning();
     await deliver(fixture('text_with_referral'));
     let l = await lead();
     expect(l).toMatchObject({
@@ -76,8 +95,10 @@ describe.skipIf(!hasTestDb)('bot engine', () => {
     expect((await lastOut()).rows?.map((r) => r.id)).toEqual([ids.course.id]);
 
     await say({ kind: 'list', id: ids.course.id, title: 'Spoken English' });
-    // Only an evening batch is open, so only the Evening button.
-    expect((await lastOut()).buttons).toEqual([{ id: 'evening', title: 'Evening' }]);
+    expect((await lastOut()).buttons).toEqual([
+      { id: 'morning', title: 'Morning' },
+      { id: 'evening', title: 'Evening' },
+    ]);
 
     await say({ kind: 'button', id: 'evening', title: 'Evening' });
     expect((await lastOut()).buttons?.map((b) => b.id)).toEqual(['confirm', 'change']);
@@ -206,9 +227,10 @@ describe.skipIf(!hasTestDb)('bot engine', () => {
   });
 
   it('typed answers work: course by name, "evening batch", "ok" to confirm', async () => {
+    await addMorning();
     await startAndName();
     await say({ kind: 'text', text: 'spoken english please' });
-    expect((await lastOut()).buttons?.map((b) => b.id)).toEqual(['evening']);
+    expect((await lastOut()).buttons?.map((b) => b.id)).toEqual(['morning', 'evening']);
     await say({ kind: 'text', text: 'evening batch' });
     expect((await lastOut()).buttons?.map((b) => b.id)).toEqual(['confirm', 'change']);
     await say({ kind: 'text', text: 'ok' });
@@ -216,12 +238,13 @@ describe.skipIf(!hasTestDb)('bot engine', () => {
   });
 
   it('CHANGE BATCH goes back to the time buttons, keeping the course', async () => {
+    await addMorning();
     await startAndName();
     await say({ kind: 'list', id: ids.course.id, title: 'Spoken English' });
     await say({ kind: 'button', id: 'evening', title: 'Evening' });
     await say({ kind: 'text', text: 'change batch' });
     const out = await lastOut();
-    expect(out.buttons?.map((b) => b.id)).toEqual(['evening']);
+    expect(out.buttons?.map((b) => b.id)).toEqual(['morning', 'evening']);
     expect(out.text).toMatch(/^No problem, let’s change that/);
   });
 
@@ -248,6 +271,7 @@ describe.skipIf(!hasTestDb)('bot engine', () => {
       create: { key: 'keywords_off', value: ['HELP', 'CHANGE BATCH'] },
       update: { value: ['HELP', 'CHANGE BATCH'] },
     });
+    await addMorning();
     await startAndName();
     await say({ kind: 'text', text: 'HELP' });
     expect((await lead()).needsHuman).toBe(false);
@@ -255,13 +279,14 @@ describe.skipIf(!hasTestDb)('bot engine', () => {
 
     await say({ kind: 'list', id: ids.course.id, title: 'Spoken English' });
     await say({ kind: 'text', text: 'change batch' });
-    expect((await lastOut()).text).toMatch(/^Please tap Evening\./); // a wrong time answer
+    expect((await lastOut()).text).toMatch(/^Please tap Morning or Evening\./); // a wrong time answer
 
     await say({ kind: 'text', text: 'AGENT' }); // still on
     expect((await lead()).needsHuman).toBe(true);
   });
 
   it('Change at confirm loops back to the course list', async () => {
+    await addMorning();
     await startAndName();
     await say({ kind: 'list', id: ids.course.id, title: 'Spoken English' });
     await say({ kind: 'button', id: 'evening', title: 'Evening' });
@@ -311,35 +336,41 @@ describe.skipIf(!hasTestDb)('bot engine', () => {
   });
 
   describe('which courses are offered', () => {
-    /** A second course with one batch, so hiding the first still leaves a list to look at. */
+    /**
+     * A second course, so hiding the first still leaves a list to look at. Morning and evening
+     * batches, so picking it shows the time buttons.
+     */
     async function otherCourse() {
       const course = await db.course.create({
         data: { name: 'Python Basics', description: 'Start coding', feePaise: 100, sortOrder: 2 },
       });
-      const row = await db.batch.create({
-        data: {
-          courseId: course.id,
-          name: 'Python Weekend',
-          daysOfWeek: [6, 7],
-          startTime: '10:00',
-          endTime: '11:00',
-          startDate: new Date('2026-01-01'),
-          endDate: new Date('2099-12-31'),
-          trialLink: 'https://zoom.example/j/py',
-        },
-      });
-      return { course, batch: row };
+      const batch = (name: string, startTime: string, endTime: string) =>
+        db.batch.create({
+          data: {
+            courseId: course.id,
+            name,
+            daysOfWeek: [6, 7],
+            startTime,
+            endTime,
+            startDate: new Date('2026-01-01'),
+            endDate: new Date('2099-12-31'),
+            trialLink: 'https://zoom.example/j/py',
+          },
+        });
+      await batch('Python Weekend Evening', '18:00', '19:00');
+      return { course, batch: await batch('Python Weekend', '10:00', '11:00') };
     }
-    /** Seats are unlimited, so only this waitlists: the batch closes while the lead is picking. */
-    async function batchClosesMidPick(batchId: string) {
-      await db.batch.update({ where: { id: batchId }, data: { status: 'CLOSED' } });
+    /** Seats are unlimited, so only this waitlists: the batches close while the lead is picking. */
+    async function batchClosesMidPick(courseId: string) {
+      await db.batch.updateMany({ where: { courseId }, data: { status: 'CLOSED' } });
       await say({ kind: 'text', text: 'hmm' }); // not a pick → the batch list is asked again
     }
 
     it('a batch that closes while the lead is picking waitlists them and flags staff', async () => {
+      await addMorning();
       await startAndName();
       await say({ kind: 'list', id: ids.course.id, title: 'Spoken English' });
-      await batchClosesMidPick(ids.batch.id);
+      await batchClosesMidPick(ids.course.id);
 
       const l = await lead();
       expect(l).toMatchObject({ status: 'WAITLISTED', needsHuman: true, currentStep: null });
@@ -381,9 +412,10 @@ describe.skipIf(!hasTestDb)('bot engine', () => {
 
     it('a waitlisted lead keeps getting answers and can CHANGE to another course', async () => {
       const python = await otherCourse();
+      await addMorning();
       await startAndName();
       await say({ kind: 'list', id: ids.course.id, title: 'Spoken English' });
-      await batchClosesMidPick(ids.batch.id);
+      await batchClosesMidPick(ids.course.id);
       const { id } = await lead();
       expect(await lead()).toMatchObject({ status: 'WAITLISTED', needsHuman: true });
       const offer = await db.waitlistOffer.create({
@@ -427,11 +459,10 @@ describe.skipIf(!hasTestDb)('bot engine', () => {
     it('changing course drops the old batch, so "yes" can never book the wrong course', async () => {
       const python = await otherCourse();
       await startAndName();
-      await say({ kind: 'list', id: ids.course.id, title: 'Spoken English' });
-      await say({ kind: 'button', id: 'evening', title: 'Evening' });
+      await say({ kind: 'list', id: ids.course.id, title: 'Spoken English' }); // one time: booked
       await say({ kind: 'button', id: 'change', title: 'Change' });
       await say({ kind: 'list', id: python.course.id, title: 'Python Basics' });
-      await batchClosesMidPick(python.batch.id);
+      await batchClosesMidPick(python.course.id);
 
       const l = await lead();
       expect(l).toMatchObject({ status: 'WAITLISTED', courseId: python.course.id });
@@ -473,8 +504,7 @@ describe.skipIf(!hasTestDb)('bot age question', () => {
     expect(await age()).toBe('29');
     expect((await lastOut()).button).toBe('Choose course');
 
-    await say({ kind: 'text', text: '1' });
-    await say({ kind: 'text', text: 'evening' });
+    await say({ kind: 'text', text: '1' }); // one time open: booked, straight to confirm
     expect((await lastOut()).text).toContain('Name: Heena\nAge: 29\n');
   });
 
@@ -532,18 +562,7 @@ describe.skipIf(!hasTestDb)('short script: course and confirm off (production)',
   }
 
   it('Hi → name → Morning / Evening → trial link, with no "seat booked" message', async () => {
-    await db.batch.create({
-      data: {
-        courseId: ids.course.id,
-        name: 'Morning Mon–Fri',
-        daysOfWeek: [1, 2, 3, 4, 5],
-        startTime: '07:00',
-        endTime: '08:00',
-        startDate: new Date('2026-01-01'),
-        endDate: new Date('2099-12-31'),
-        trialLink: TRIAL_LINK,
-      },
-    });
+    await addMorning();
     await startAndName();
     expect((await lastOut()).buttons).toEqual([
       { id: 'morning', title: 'Morning' },
@@ -569,23 +588,38 @@ describe.skipIf(!hasTestDb)('short script: course and confirm off (production)',
     expect(invite.runAt.getTime()).toBeGreaterThan(Date.now());
   });
 
+  it('one time open: booked without asking, the trial link comes right after the name', async () => {
+    await startAndName();
+    const l = await lead();
+    expect(l.status).toBe('TRIAL_ACTIVE');
+    const e = await db.enrollment.findFirstOrThrow({ where: { leadId: l.id } });
+    expect(e.batchId).toBe(ids.batch.id);
+    const outs = await db.message.findMany({ where: { leadId: l.id, direction: 'OUT' } });
+    expect(JSON.stringify(outs)).not.toContain('Which time suits you?');
+    expect((await lastOut()).text).toContain(TRIAL_LINK);
+  });
+
   it('books the default course from Settings', async () => {
     const py = await python();
     await db.setting.create({ data: { key: 'default_course_id', value: py.course.id } });
     await startAndName();
-    expect((await lastOut()).buttons?.map((b) => b.id)).toEqual(['morning']);
-    expect((await lead()).courseId).toBe(py.course.id);
+    const l = await lead();
+    expect(l.courseId).toBe(py.course.id);
+    const e = await db.enrollment.findFirstOrThrow({ where: { leadId: l.id } });
+    expect(e.batchId).toBe(py.batch.id); // its only time
   });
 
   it('CHANGE asks the time again', async () => {
+    await addMorning();
     await startAndName();
     await say({ kind: 'text', text: 'change' });
     const out = await lastOut();
     expect(out.text).toMatch(/^No problem, let’s change that/);
-    expect(out.buttons?.map((b) => b.id)).toEqual(['evening']);
+    expect(out.buttons?.map((b) => b.id)).toEqual(['morning', 'evening']);
   });
 
   it('quiet after the name: booked anyway at the first reminder', async () => {
+    await addMorning();
     await startAndName();
     await quietFor(4);
     expect(await runNudges()).toMatchObject({ booked: 1, nudged: 0 });
@@ -603,8 +637,8 @@ describe.skipIf(!hasTestDb)('short script: course and confirm off (production)',
 
   describe('trial day 7', () => {
     async function onDay7() {
-      await startAndName();
-      await say(EVENING);
+      await startAndName(); // one time open: booked
+      expect((await lead()).status).toBe('TRIAL_ACTIVE');
       const today = istDate(await now());
       await db.enrollment.updateMany({ data: { trialStart: addDays(today, -6) } });
     }
@@ -664,6 +698,7 @@ describe.skipIf(!hasTestDb)('custom questions', () => {
     });
     expect(await keys()).toEqual(['name', 'course', 'Goal', 'Level', 'batch', 'confirm']);
 
+    await addMorning();
     await startAndName();
     expect((await lastOut()).text).toContain('What is your goal?');
     await say({ kind: 'text', text: '  Speak   at work ' });
@@ -675,7 +710,7 @@ describe.skipIf(!hasTestDb)('custom questions', () => {
     await say({ kind: 'text', text: 'banana' }); // not a button: asked again
     expect((await lastOut()).text).toContain('Please tap one of the buttons.');
     await say({ kind: 'button', id: `${level.key}:new`, title: 'New' });
-    expect((await lastOut()).buttons).toEqual([{ id: 'evening', title: 'Evening' }]);
+    expect((await lastOut()).buttons?.map((b) => b.id)).toEqual(['morning', 'evening']);
 
     const answers = await db.answer.findMany({ where: { lead: { phoneE164: PHONE } } });
     const byKey = Object.fromEntries(answers.map((a) => [a.questionKey, a.answerLabel]));

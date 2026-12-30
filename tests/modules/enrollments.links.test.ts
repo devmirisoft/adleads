@@ -304,7 +304,6 @@ describe.skipIf(!hasTestDb)('class links', () => {
       endTime: ids.batch.endTime,
       startDate: '2026-01-01',
       endDate: '2099-12-31',
-      zoomHostUser: 'host@zoom.example',
       trialLink: TRIAL_LINK,
       paidLink: PAID_LINK,
       ...links,
@@ -331,30 +330,6 @@ describe.skipIf(!hasTestDb)('class links', () => {
       ]);
       expect(await queueNewLink(ids.batch.id, 'trial')).toBe(2);
       expect(await queueNewLink(ids.batch.id, 'paid')).toBe(1);
-    });
-
-    it('an old host overlap blocks a schedule change, but never a new link', async () => {
-      await db.batch.create({
-        data: {
-          courseId: ids.course.id,
-          name: 'Overlapping',
-          daysOfWeek: ids.batch.daysOfWeek,
-          startTime: ids.batch.startTime,
-          endTime: ids.batch.endTime,
-          startDate: ids.batch.startDate,
-          endDate: ids.batch.endDate,
-          zoomHostUser: 'host@zoom.example',
-        },
-      });
-      const { batch } = await updateBatch(
-        ids.batch.id,
-        input({ trialLink: 'https://zoom.example/j/a' }),
-      );
-      expect(batch.trialLink).toBe('https://zoom.example/j/a');
-
-      await expect(updateBatch(ids.batch.id, { ...input({}), endTime: '20:30' })).rejects.toThrow(
-        'already hosts',
-      );
     });
 
     it('nobody to tell, or a link removed: nothing to offer', async () => {

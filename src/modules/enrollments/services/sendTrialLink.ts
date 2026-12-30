@@ -3,12 +3,13 @@ import type { Prisma } from '@/generated/prisma/client';
 import { now } from '@/lib/clock';
 import { config } from '@/lib/config';
 import { db } from '@/lib/db';
+import { trackedLink } from '@/lib/leadLinks';
 import type { LinkKind } from '@/modules/core/types';
 import {
   addDays,
   formatDate,
   formatDays,
-  formatTime,
+  atClassTime,
   istDate,
   istTime,
   isMorning,
@@ -16,7 +17,6 @@ import {
 import { enqueue } from '@/modules/jobs';
 import { OutsideWindowError, sendTemplate, sendText } from '@/modules/messaging';
 import { getMessage } from '@/modules/settings';
-import { trackedLink } from './classLink';
 
 export const firstName = (lead: { name: string | null; profileName: string | null }) =>
   (lead.name ?? lead.profileName ?? 'there').split(' ')[0];
@@ -32,8 +32,7 @@ type Loaded = Prisma.EnrollmentGetPayload<{ include: typeof withLeadAndBatch }>;
 const load = (id: string) =>
   db.enrollment.findUniqueOrThrow({ where: { id }, include: withLeadAndBatch });
 
-const classTime = (b: Loaded['batch']) =>
-  `${formatDays(b.daysOfWeek)} at ${formatTime(b.startTime)} IST`;
+const classTime = (b: Loaded['batch']) => `${formatDays(b.daysOfWeek)}${atClassTime(b.startTime)}`;
 
 /** Call once a link has really gone out. */
 export const recordLinkSent = (enrollmentId: string, link: string) =>

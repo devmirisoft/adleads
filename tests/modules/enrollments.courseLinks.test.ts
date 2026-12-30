@@ -3,6 +3,7 @@ import { jobHandlers } from '@/app/_jobs/handlers';
 import { now, setDevNowOffsetDays } from '@/lib/clock';
 import { addDays, istDate } from '@/modules/core/utils';
 import { linkIndexForDay } from '@/modules/enrollments';
+import { approvedSend } from '@/modules/enrollments/services/courseLinks';
 import { inviteAt, inviteLink } from '@/modules/enrollments/services/sendTrialLink';
 import { runDue } from '@/modules/jobs';
 import { runCourseLinks } from '@/modules/payments';
@@ -28,6 +29,31 @@ describe('linkIndexForDay', () => {
   it('nothing before day 1 or without links', () => {
     expect(linkIndexForDay(0, 3, 1)).toBeNull();
     expect(linkIndexForDay(1, 0, 1)).toBeNull();
+  });
+});
+
+describe('approvedSend', () => {
+  const t = {
+    name: 'everydayclass',
+    lang: 'en',
+    named: false,
+    body: 'Namaste {{1}} ji, aaj ki class: {{2}} 🔗 {{3}}',
+    placeholders: ['1', '2', '3'],
+    params: { '1': 'name', '2': 'course', '3': 'video_link' },
+  };
+  const values = { name: 'Priya', course: 'Yoga', class_time: '', video_link: 'https://x/v/1' };
+
+  it('fills the params in order and the preview text', () => {
+    expect(approvedSend(t, values)).toEqual({
+      name: 'everydayclass',
+      lang: 'en',
+      params: ['Priya', 'Yoga', 'https://x/v/1'],
+      text: 'Namaste Priya ji, aaj ki class: Yoga 🔗 https://x/v/1',
+    });
+  });
+  it('null (built-in message) with no template or an empty value', () => {
+    expect(approvedSend(null, values)).toBeNull();
+    expect(approvedSend({ ...t, params: { ...t.params, '2': 'class_time' } }, values)).toBeNull();
   });
 });
 

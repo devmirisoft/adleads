@@ -1,7 +1,8 @@
 import 'server-only';
 import type { Prisma } from '@/generated/prisma/client';
 import { paymentLinksAreFake } from '@/lib/config';
-import { formatDate, formatDays, formatTime } from '@/modules/core/utils';
+import { trackedLink, trackedPaymentLink } from '@/lib/leadLinks';
+import { formatDate, formatDays, atClassTime } from '@/modules/core/utils';
 import { LEAD_STAGES, type LeadStage } from '@/modules/leads';
 import type { ValueSource } from '../constants';
 import type { DailyFilter } from '../types';
@@ -71,19 +72,25 @@ export const VALUE_INCLUDE = {
 } satisfies Prisma.LeadInclude;
 type LeadWithValues = Prisma.LeadGetPayload<{ include: typeof VALUE_INCLUDE }>;
 
-/** Each placeholder value this lead has; one they don't have (no batch yet, say) is left out. */
+/**
+ * Each placeholder value this lead has; one they don't have (no batch yet, say) is left out. Links
+ * are their personal ones: the class link while on trial or paid, once it was first sent; the
+ * payment link while they still have to pay.
+ */
 export function valuesFor(lead: LeadWithValues): Partial<Record<ValueSource, string>> {
   const full = (lead.name ?? lead.profileName ?? '').trim();
   const e = lead.enrollments[0];
-  const pay = paymentLinksAreFake() ? undefined : e?.payments[0]?.razorpayLinkUrl;
+  const inClass = e?.status === 'TRIAL' || e?.status === 'PAID';
+  const owes = e?.status === 'TRIAL' || e?.status === 'EXPIRED';
+  const pay = owes && !paymentLinksAreFake() ? e.payments[0]?.razorpayLinkUrl : undefined;
   return {
     name: full.split(/\s+/)[0] || 'there',
     full_name: full || 'there',
     course: e?.batch.course.name ?? lead.course?.name,
     batch: e?.batch.name,
-    batch_time: e && `${formatDays(e.batch.daysOfWeek)} at ${formatTime(e.batch.startTime)} IST`,
+    batch_time: e && `${formatDays(e.batch.daysOfWeek)}${atClassTime(e.batch.startTime)}`,
     trial_end: e && formatDate(e.trialEnd),
-    class_link: e?.zoomJoinUrl ?? undefined,
-    payment_link: pay ?? undefined,
+    class_link: inClass && e.zoomJoinUrl ? trackedLink(e.id, e.zoomJoinUrl) : undefined,
+    payment_link: e && pay ? trackedPaymentLink(e.id, pay) : undefined,
   };
 }

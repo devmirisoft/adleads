@@ -2,20 +2,8 @@ import 'server-only';
 import { z } from 'zod';
 import type { Prisma } from '@/generated/prisma/client';
 import { now } from '@/lib/clock';
-import { publicAppUrl } from '@/lib/config';
 import { db } from '@/lib/db';
 import { addDays, istDate, istTime, isoWeekday } from '@/modules/core/utils';
-
-/**
- * The class link a lead is sent: their personal `/j/<enrollmentId>`, which counts the tap and forwards
- * to the batch's link for their stage. Without a public address (local dev, tests) it's the batch link.
- */
-export const trackedLink = (enrollmentId: string, batchLink: string) =>
-  publicAppUrl ? `${publicAppUrl}/j/${enrollmentId}` : batchLink;
-
-/** Course video `n` (1 = first) as the lead's personal `/j/<enrollmentId>/v/<n>`. Same fallback. */
-export const trackedVideoLink = (enrollmentId: string, n: number, videoLink: string) =>
-  publicAppUrl ? `${publicAppUrl}/j/${enrollmentId}/v/${n}` : videoLink;
 
 export type Tap = { method: string; userAgent: string | null; staff: boolean };
 
@@ -38,12 +26,17 @@ export const CLASS_BUFFER_MINUTES = 15;
 const BUFFER = CLASS_BUFFER_MINUTES * 60_000;
 
 /**
- * Where a tap goes. `url`: through to the class or video. Otherwise why not: `expired` the trial is
+ * Where a tap goes. `url`: through to the class or video. `pay`: to their payment link. Otherwise why
+ * not: `expired` the trial is
  * over unpaid (they can still pay to rejoin), `not_now` outside class time (`next` = the next class's
- * start), `closed` cancelled, batch over, no link yet, or no such link.
+ * start), `closed` cancelled, batch over, no link yet, or no such link, `used` this class or video
+ * link already opened once today (IST).
  */
 export type LinkAccess =
-  { url: string } | { blocked: 'expired' | 'closed' } | { blocked: 'not_now'; next: Date };
+  | { url: string }
+  | { pay: true }
+  | { blocked: 'expired' | 'closed' | 'used' }
+  | { blocked: 'not_now'; next: Date };
 
 const select = {
   status: true,
@@ -119,7 +112,18 @@ export function videoAccess(e: LinkEnrollment, n: number, at: Date): LinkAccess 
   return n >= 1 && n <= sent ? { url: links[n - 1] } : { blocked: 'closed' };
 }
 
-/** Loads the enrollment, decides, and saves a counted tap (with why, when blocked). */
+/** Payment link: any time, for the enrollments a payment can be asked of (requestPayment). */
+export const payAccess = (e: Pick<LinkEnrollment, 'status'>): LinkAccess =>
+  e.status === 'TRIAL' || e.status === 'EXPIRED' ? { pay: true } : { blocked: 'closed' };
+
+/** LinkClick.video of a payment link tap: course videos count from 1, null is the class. */
+export const PAYMENT_TAP = 0;
+
+/**
+ * Loads the enrollment, decides, and saves a counted tap (with why, when blocked). A class or video
+ * link gets through once per IST date: a later counted tap that day is `used`. Uncounted taps
+ * (previews, staff) never use it up.
+ */
 async function open(
   id: string,
   tap: Tap,
@@ -129,16 +133,27 @@ async function open(
   if (!z.uuid().safeParse(id).success) return { blocked: 'closed' };
   const e = await db.enrollment.findUnique({ where: { id }, select });
   if (!e) return { blocked: 'closed' };
-  const access = decide(e, await now());
-  if (isCountedTap(tap)) {
-    const blocked = 'url' in access ? null : access.blocked;
-    await db.linkClick.create({ data: { enrollmentId: id, video, blocked } });
+  const at = await now();
+  let access = decide(e, at);
+  if (!isCountedTap(tap)) return access;
+  // ponytail: no lock, so two taps in the same instant can both get through; lock per enrollment if it matters.
+  if ('url' in access) {
+    const today = istTime(istDate(at), '00:00');
+    const opened = await db.linkClick.count({
+      where: { enrollmentId: id, video, blocked: null, clickedAt: { gte: today } },
+    });
+    if (opened) access = { blocked: 'used' };
   }
+  const blocked = 'blocked' in access ? access.blocked : null;
+  await db.linkClick.create({ data: { enrollmentId: id, video, blocked, clickedAt: at } });
   return access;
 }
 
 /** `/j/<id>`: the live class. */
 export const openClassLink = (id: string, tap: Tap) => open(id, tap, null, liveAccess);
+
+/** `/j/<id>/pay`: their payment link. */
+export const openPayment = (id: string, tap: Tap) => open(id, tap, PAYMENT_TAP, payAccess);
 
 /** `/j/<id>/v/<n>`: course video `n`, as the URL spells it. */
 export function openCourseVideo(id: string, n: string, tap: Tap): Promise<LinkAccess> {

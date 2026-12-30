@@ -24,10 +24,12 @@ export const VALUE_SOURCES = {
   batch: { label: 'Batch', sample: 'Morning Mon–Fri' },
   batch_time: { label: 'Batch days and time', sample: 'Mon–Fri at 7:00 AM IST' },
   trial_end: { label: 'Trial end date', sample: '24 Dec 2026' },
-  class_link: { label: 'Class link', sample: 'https://example.com/class' },
-  payment_link: { label: 'Payment link', sample: 'https://rzp.io/rzp/abc123' },
+  class_link: { label: 'Class link', sample: 'https://example.com/j/1a2b3c' },
+  payment_link: { label: 'Payment link', sample: 'https://example.com/j/1a2b3c/pay' },
 } as const;
 export type ValueSource = keyof typeof VALUE_SOURCES;
+/** Sources that are a link: sent as the lead's personal /j/ link. */
+export const LINK_SOURCES: readonly string[] = ['class_link', 'payment_link'] satisfies ValueSource[];
 export const VALUE_SOURCE_KEYS = Object.keys(VALUE_SOURCES) as [ValueSource, ...ValueSource[]];
 
 /** The filter's batch field: a time of day, or a batch id. */

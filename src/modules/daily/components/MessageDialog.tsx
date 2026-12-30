@@ -295,6 +295,8 @@ function MessageForm({
             {template.placeholders.length > 0 && (
               <p className="text-xs text-muted-foreground">
                 A lead with no value for one of these (no batch yet, say) is skipped that day.
+                Class and payment links go out as the lead’s personal link, so taps are checked and
+                counted. A link typed into the template itself goes out as it is.
               </p>
             )}
             {template.header === 'IMAGE' && (

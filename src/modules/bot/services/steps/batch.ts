@@ -1,7 +1,7 @@
 import 'server-only';
 import type { Batch } from '@/generated/prisma/client';
 import { db } from '@/lib/db';
-import { formatDays, formatTime, isMorning } from '@/modules/core/utils';
+import { formatDays, atClassTime, isMorning } from '@/modules/core/utils';
 import { bookableBatches } from '@/modules/enrollments';
 import { transition } from '@/modules/leads';
 import { sendButtons, sendText } from '@/modules/messaging';
@@ -25,8 +25,15 @@ export const timeSlots = (batches: Batch[]) =>
     return batch ? [{ ...s, batch }] : [];
   });
 
+/** The batch to book without asking: there's only one time of day to pick from. */
+export async function onlyBatch(lead: { id: string; courseId: string | null }) {
+  const courseId = await courseFor(lead);
+  const slots = courseId ? timeSlots(await bookableBatches(courseId)) : [];
+  return slots.length === 1 ? slots[0].batch : null;
+}
+
 export const slotDescription = (b: Batch) =>
-  `${b.name} · ${formatDays(b.daysOfWeek)} · ${formatTime(b.startTime)}`;
+  `${b.name} · ${formatDays(b.daysOfWeek)}${atClassTime(b.startTime)}`;
 
 /** Step 4: Morning / Evening in the lead's course (else the default one). None open → waitlist. */
 export const batchStep: BotStep = {

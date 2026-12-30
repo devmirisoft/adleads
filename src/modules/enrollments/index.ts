@@ -15,6 +15,7 @@ export {
   CLASS_BUFFER_MINUTES,
   openClassLink,
   openCourseVideo,
+  openPayment,
   type LinkAccess,
   type Tap,
 } from './services/classLink';

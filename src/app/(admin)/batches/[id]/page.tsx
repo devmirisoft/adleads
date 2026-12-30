@@ -6,6 +6,7 @@ import {
   batchSchedule,
   ClassLink,
   getBatch,
+  isOngoing,
   listCourses,
   needsTrialLink,
 } from '@/modules/batches';
@@ -84,12 +85,15 @@ export default async function BatchPage({ params, searchParams }: PageProps<'/ba
                 value: (
                   <span>
                     <DateTime value={batch.startDate} dateOnly /> –{' '}
-                    <DateTime value={batch.endDate} dateOnly />
+                    {isOngoing(batch.endDate) ? (
+                      'Ongoing'
+                    ) : (
+                      <DateTime value={batch.endDate} dateOnly />
+                    )}
                   </span>
                 ),
               },
               { label: 'Seats taken', value: batch.seatsTaken },
-              { label: 'Zoom host', value: batch.zoomHostUser ?? '—' },
               {
                 label: 'Trial link',
                 value: batch.trialLink ? (

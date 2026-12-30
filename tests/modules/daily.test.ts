@@ -4,7 +4,13 @@ import { whatsapp } from '@/lib/whatsapp/client';
 import { orderProblem, optionValue } from '../../src/modules/bot/utils';
 import { runDailyMessages } from '@/modules/daily';
 import { saveDailyMessage } from '@/modules/daily/services/messages';
-import { buildSend, buttonParam, dueAt, leadDayRange } from '../../src/modules/daily/utils';
+import {
+  buildSend,
+  buttonParam,
+  dueAt,
+  leadDayRange,
+  linkButtonProblem,
+} from '../../src/modules/daily/utils';
 import type { MessageBody } from '@/modules/messaging';
 import { toApprovedTemplate } from '../../src/modules/messaging/utils/approvedTemplate';
 import { db, hasTestDb, makeLead, resetDb, seedBasics } from '../helpers/db';
@@ -74,6 +80,20 @@ describe('templates', () => {
     ).toBeNull();
     expect(buttonParam('https://rzp.io/{{1}}', 'https://rzp.io/rzp/x')).toBe('rzp/x');
     expect(buttonParam('https://other.example/{{1}}', 'abc')).toBe('abc');
+  });
+});
+
+describe('linkButtonProblem', () => {
+  const problem = (url: string, source = 'payment_link', app: string | undefined = 'https://app.test') =>
+    linkButtonProblem([{ text: 'Pay now', url }], { button_0: source }, app);
+
+  it('only lets a personal link fill a button that starts with our address', () => {
+    expect(problem('https://app.test/j/{{1}}')).toBeNull();
+    expect(problem('https://app.test/{{1}}')).toBeNull();
+    expect(problem('https://rzp.io/{{1}}')).toContain('https://app.test/j/{{1}}');
+    expect(problem('https://app.test/pay/{{1}}')).toMatch(/Pay now/);
+    expect(problem('https://rzp.io/{{1}}', 'name')).toBeNull(); // not a link
+    expect(linkButtonProblem([{ text: 'Pay now', url: 'https://rzp.io/{{1}}' }], { button_0: 'payment_link' }, undefined)).toBeNull();
   });
 });
 

@@ -9,6 +9,7 @@ import {
   assignSeat,
   bookableBatches,
   currentOffer,
+  firstName,
   leaveWaitlist,
   trialLinkAvailable,
   type AssignResult,
@@ -28,7 +29,7 @@ import { replyOf } from '../utils';
 import { answerCourseQuestion } from './courseQuestion';
 import { CHANGE_HINT, courseFor, handOver, isUuid, saveAnswer } from './shared';
 import { ageStep } from './steps/age';
-import { batchStep } from './steps/batch';
+import { batchStep, onlyBatch } from './steps/batch';
 import { confirmStep } from './steps/confirm';
 import { courseStep } from './steps/course';
 import { customStep, isCustomKey } from './steps/custom';
@@ -171,9 +172,20 @@ async function goBack(lead: Lead, step: StepKey, word: string) {
 
 // ─── Question flow ───────────────────────────────────────────────────────────
 
-async function askQuestion(lead: Lead, question: Script[number], opts?: AskOptions) {
+async function askQuestion(lead: Lead, question: Script[number], opts?: AskOptions): Promise<void> {
+  // One time of day open: nothing to choose, so book it and move on (the trial link follows).
+  const only = question.key === 'batch' && (await onlyBatch(lead));
+  if (only) {
+    await saveAnswer(lead.id, 'batch', only.id, only.name);
+    return askAfter(await reload(lead.id), await loadScript(), question);
+  }
   await db.lead.update({ where: { id: lead.id }, data: { currentStep: question.step } });
-  const ctx: StepContext = { lead: { ...lead, currentStep: question.step }, question };
+  // {name} in any question's text → the name the lead gave (or their WhatsApp name, else "there").
+  const prompt = question.prompt.replaceAll('{name}', firstName(lead));
+  const ctx: StepContext = {
+    lead: { ...lead, currentStep: question.step },
+    question: { ...question, prompt },
+  };
   await stepFor(question).ask(ctx, opts);
 }
 
@@ -199,12 +211,8 @@ async function answerStep(lead: Lead, msg: InboundMessage) {
   const fresh = await reload(lead.id);
 
   switch (res.result) {
-    case 'next': {
-      // An age that came with the name (or before it) answers the age question already.
-      const hasAge = await db.answer.count({ where: { leadId: lead.id, questionKey: 'age' } });
-      const next = script.find((q) => q.step > question.step && !(q.key === 'age' && hasAge));
-      return next ? askQuestion(fresh, next) : finishScript(fresh);
-    }
+    case 'next':
+      return askAfter(fresh, script, question);
     case 'goto': {
       // A question switched off (the course one, usually) → the time of day instead.
       const target =
@@ -236,6 +244,14 @@ async function answerStep(lead: Lead, msg: InboundMessage) {
     case 'done':
       return;
   }
+}
+
+/** The question after this one, else book the seat. */
+async function askAfter(lead: Lead, script: Script, question: Script[number]): Promise<void> {
+  // An age that came with the name (or before it) answers the age question already.
+  const hasAge = await db.answer.count({ where: { leadId: lead.id, questionKey: 'age' } });
+  const next = script.find((q) => q.step > question.step && !(q.key === 'age' && hasAge));
+  return next ? askQuestion(lead, next) : finishScript(lead);
 }
 
 async function canBook(batchId: string) {

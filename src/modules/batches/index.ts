@@ -24,9 +24,10 @@ export {
   type BatchInput,
   type CourseInput,
   type LinkChange,
+  type TemplateChoice,
   type SendNewLink,
 } from './types';
 export { AddBatchButton, BatchActions, BatchFilterBar, BatchTable } from './components/BatchTable';
 export { CoursesTable } from './components/CoursesTable';
 export { ClassLink } from './components/ClassLink';
-export { batchSchedule, needsTrialLink } from './utils';
+export { batchSchedule, isOngoing, needsTrialLink } from './utils';

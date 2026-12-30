@@ -1,6 +1,8 @@
 import 'server-only';
+import { now } from '@/lib/clock';
 import { db } from '@/lib/db';
 import type { LinkKind } from '@/modules/core/types';
+import { ALL_DAY_END, ALL_DAY_START, istDate, NO_END_DATE } from '@/modules/core/utils';
 import { batchInputSchema, type BatchInput, type LinkChange } from '../types';
 
 // seats_taken is never written here — only enrollments.assignSeat & co. change it.
@@ -9,58 +11,26 @@ export class BatchError extends Error {
   name = 'BatchError';
 }
 
-type Parsed = BatchInput;
 const toDate = (ymd: string) => new Date(`${ymd}T00:00:00Z`); // @db.Date
 
-const parse = (input: BatchInput) => {
+/** Blank times = all day, blank first day = today, blank last day = never ends. */
+async function toData(input: BatchInput) {
   const b = batchInputSchema.parse(input);
-  return { ...b, daysOfWeek: [...new Set(b.daysOfWeek)].sort((x, y) => x - y) };
-};
-
-const toData = (b: Parsed) => ({
-  ...b,
-  startDate: toDate(b.startDate),
-  endDate: toDate(b.endDate),
-  trialLink: b.trialLink || null,
-  paidLink: b.paidLink || null,
-});
-
-/** Same Zoom host, overlapping dates, a shared weekday and overlapping times → can't run both. */
-async function assertNoHostClash(b: Parsed, excludeId?: string) {
-  const others = await db.batch.findMany({
-    where: {
-      zoomHostUser: b.zoomHostUser,
-      status: { not: 'CLOSED' },
-      startDate: { lte: toDate(b.endDate) },
-      endDate: { gte: toDate(b.startDate) },
-      daysOfWeek: { hasSome: b.daysOfWeek },
-      ...(excludeId && { id: { not: excludeId } }),
-    },
-  });
-  const clash = others.find((o) => o.startTime < b.endTime && b.startTime < o.endTime);
-  if (clash) {
-    throw new BatchError(
-      `${b.zoomHostUser} already hosts "${clash.name}" at an overlapping time. Pick another host or time.`,
-    );
-  }
+  return {
+    ...b,
+    daysOfWeek: [...new Set(b.daysOfWeek)].sort((x, y) => x - y),
+    startTime: b.startTime || ALL_DAY_START,
+    endTime: b.endTime || ALL_DAY_END,
+    startDate: b.startDate ? toDate(b.startDate) : istDate(await now()),
+    endDate: toDate(b.endDate || NO_END_DATE),
+    trialLink: b.trialLink || null,
+    paidLink: b.paidLink || null,
+  };
 }
 
 export async function createBatch(input: BatchInput) {
-  const b = parse(input);
-  await assertNoHostClash(b);
-  return db.batch.create({ data: toData(b) });
+  return db.batch.create({ data: await toData(input) });
 }
-
-/** What the host clash check looks at. */
-const slot = (b: {
-  zoomHostUser: string | null;
-  daysOfWeek: number[];
-  startTime: string;
-  endTime: string;
-  startDate: Date;
-  endDate: Date;
-}) =>
-  JSON.stringify([b.zoomHostUser, b.daysOfWeek, b.startTime, b.endTime, b.startDate, b.endDate]);
 
 /** Who a new link goes to. Opted-out leads never get messages, so they don't count. */
 const countRecipients = (batchId: string, kind: LinkKind) =>
@@ -69,14 +39,11 @@ const countRecipients = (batchId: string, kind: LinkKind) =>
   });
 
 export async function updateBatch(id: string, input: BatchInput) {
-  const b = parse(input);
+  const data = await toData(input);
   const current = await db.batch.findUniqueOrThrow({ where: { id } });
-  if (b.courseId !== current.courseId && current.seatsTaken > 0) {
+  if (data.courseId !== current.courseId && current.seatsTaken > 0) {
     throw new BatchError("This batch has students, so its course can't change.");
   }
-  const data = toData(b);
-  // Only if this save moves the slot: an old overlap must not block rotating a dead link.
-  if (slot(data) !== slot(current)) await assertNoHostClash(b, id);
   const batch = await db.batch.update({ where: { id }, data });
 
   const changed: LinkKind[] = [];

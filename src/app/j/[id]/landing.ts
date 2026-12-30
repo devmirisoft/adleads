@@ -11,18 +11,19 @@ export const tapOf = (req: NextRequest): Tap => ({
 
 /**
  * Where a tap on a personal link goes: the class or video; outside class time, the next-class page;
- * after an unpaid trial, their payment link (else pricing); otherwise a chat with us.
+ * to pay, or after an unpaid trial, their payment link (else pricing); otherwise (closed, or already
+ * opened today) a chat with us.
  */
 export async function landing(req: NextRequest, id: string, access: LinkAccess) {
   const here = (path: string) => new URL(path, req.url);
   if ('url' in access) return Response.redirect(access.url, 302);
+  if ('pay' in access || access.blocked === 'expired') {
+    return Response.redirect((await openPaymentUrl(id)) ?? here('/#pricing'), 302);
+  }
   if (access.blocked === 'not_now') {
     const page = here(`/j/${id}/next`);
     page.searchParams.set('at', access.next.toISOString());
     return Response.redirect(page, 302);
-  }
-  if (access.blocked === 'expired') {
-    return Response.redirect((await openPaymentUrl(id)) ?? here('/#pricing'), 302);
   }
   const chat = config.WA_DISPLAY_NUMBER
     ? `https://wa.me/${config.WA_DISPLAY_NUMBER}`

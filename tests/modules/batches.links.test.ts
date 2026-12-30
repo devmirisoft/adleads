@@ -1,7 +1,8 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { batchInputSchema, needsTrialLink } from '@/modules/batches';
+import { batchInputSchema, batchSchedule, isOngoing, needsTrialLink } from '@/modules/batches';
+import { atClassTime } from '@/modules/core/utils';
 import { StatusBadge } from '@/modules/core/components';
 
 const valid = {
@@ -12,7 +13,6 @@ const valid = {
   endTime: '20:00',
   startDate: '2026-01-01',
   endDate: '2026-02-01',
-  zoomHostUser: 'host@zoom.example',
 };
 const link = (trialLink: unknown, paidLink?: unknown) =>
   batchInputSchema.safeParse({ ...valid, trialLink, paidLink });
@@ -70,5 +70,23 @@ describe('missing trial link warning', () => {
     const html = renderToStaticMarkup(createElement(StatusBadge, { status: 'NO_TRIAL_LINK' }));
     expect(html).toContain('No trial link');
     expect(html).toContain('text-warning');
+  });
+});
+
+describe('optional times and dates', () => {
+  it('blank times and dates are valid; an end before the start is not', () => {
+    const blank = { ...valid, startTime: '', endTime: '', startDate: '', endDate: '' };
+    expect(batchInputSchema.safeParse(blank).success).toBe(true);
+    expect(batchInputSchema.safeParse({ ...blank, startTime: '19:00' }).success).toBe(true);
+    expect(batchInputSchema.safeParse({ ...valid, endTime: '18:00' }).success).toBe(false);
+  });
+
+  it('all-day batches show no time', () => {
+    expect(atClassTime('00:00')).toBe('');
+    expect(atClassTime('19:00')).toBe(' at 7:00 PM IST');
+    expect(batchSchedule({ daysOfWeek: [1, 2, 3], startTime: '00:00', endTime: '23:59' })).toBe(
+      'Mon–Wed · All day',
+    );
+    expect(isOngoing(new Date('2099-12-31T00:00:00Z'))).toBe(true);
   });
 });

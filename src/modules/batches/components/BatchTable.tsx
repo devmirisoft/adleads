@@ -20,7 +20,7 @@ import {
   toast,
   type DataTableColumn,
 } from '@/modules/core/components';
-import { batchSchedule, needsTrialLink } from '../utils';
+import { batchSchedule, isOngoing, needsTrialLink } from '../utils';
 import { closeBatchAction } from '../services/actions';
 import type { BatchListItem } from '../services/queries';
 import type { SendNewLink } from '../types';
@@ -128,7 +128,8 @@ export function BatchTable({ data, total, page, pageSize, courses, canEdit, send
         header: 'Runs',
         cell: ({ row: { original: b } }) => (
           <span>
-            <DateTime value={b.startDate} dateOnly /> – <DateTime value={b.endDate} dateOnly />
+            <DateTime value={b.startDate} dateOnly /> –{' '}
+            {isOngoing(b.endDate) ? 'Ongoing' : <DateTime value={b.endDate} dateOnly />}
           </span>
         ),
       },
@@ -187,7 +188,8 @@ export function BatchTable({ data, total, page, pageSize, courses, canEdit, send
             icon: CalendarDays,
             label: (
               <span>
-                <DateTime value={b.startDate} dateOnly /> – <DateTime value={b.endDate} dateOnly />
+                <DateTime value={b.startDate} dateOnly /> –{' '}
+                {isOngoing(b.endDate) ? 'Ongoing' : <DateTime value={b.endDate} dateOnly />}
               </span>
             ),
           },

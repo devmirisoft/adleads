@@ -27,7 +27,7 @@ const SOURCE_HINT = {
   COURSES:
     'Options: the active courses (edit them on the Courses tab). Switched off, it’s asked on trial day 7 instead and the lead gets the default course from Settings until then.',
   BATCHES:
-    'Each button books the earliest open batch of that time (before or after 12 PM) in their course.',
+    'Each button books the earliest open batch of that time (before or after 12 PM) in their course. With only one time open, the bot books it without asking and sends the trial link.',
 } as const;
 const CONFIRM_HINT = 'Their name, age, course and batch are listed above this message.';
 const CUSTOM_HINT = {
@@ -119,6 +119,7 @@ export function QuestionEditor({
           id={`q-${q.id}-prompt`}
           label="Message the bot sends"
           required
+          help="You can use {name}: the lead's first name, once they've given it."
           error={errors.prompt?.message}
         >
           <Textarea

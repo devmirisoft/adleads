@@ -1,11 +1,13 @@
 import 'server-only';
 import type { Prisma } from '@/generated/prisma/client';
+import { publicAppUrl } from '@/lib/config';
 import { db } from '@/lib/db';
 import { uploadPublicImage } from '@/lib/storage';
 import { LEAD_STAGES } from '@/modules/leads';
 import { listApprovedTemplates, type ApprovedTemplate } from '@/modules/messaging';
 import { MAX_DAY } from '../constants';
 import { dailyMessageSchema, type DailyMessageInput } from '../types';
+import { linkButtonProblem } from '../utils';
 
 async function approvedTemplate(name: string, lang: string): Promise<ApprovedTemplate> {
   let templates: ApprovedTemplate[];
@@ -31,6 +33,8 @@ export async function saveDailyMessage(id: string | null, input: DailyMessageInp
   const t = await approvedTemplate(v.templateName, v.templateLang);
   const missing = t.placeholders.find((p) => !v.params[p]);
   if (missing) throw new Error(`Choose what fills {{${missing}}}.`);
+  const badButton = linkButtonProblem(t.buttons, v.params, publicAppUrl);
+  if (badButton) throw new Error(badButton);
   if (t.header === 'IMAGE' && !v.imageUrl) {
     throw new Error('This template has an image at the top: upload one or paste a link.');
   }

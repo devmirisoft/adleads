@@ -1,5 +1,5 @@
 import { addDays, istDate, istTime } from '@/modules/core/utils';
-import { DAYS_PER_MONTH, GRACE_HOURS } from '../constants';
+import { DAYS_PER_MONTH, GRACE_HOURS, LINK_SOURCES } from '../constants';
 
 const HOUR = 3_600_000;
 
@@ -37,6 +37,26 @@ export const fillTemplate = (text: string, values: Record<string, string>) =>
 export function buttonParam(buttonUrl: string | undefined, value: string): string {
   const prefix = buttonUrl?.split(/\{\{/)[0] ?? '';
   return prefix && value.startsWith(prefix) ? value.slice(prefix.length) : value;
+}
+
+/**
+ * Meta fixes the start of a button's link, so a button filled with a personal link must start with
+ * our own address: "https://rzp.io/{{1}}" can't open it. What to fix, or null when it's fine.
+ */
+export function linkButtonProblem(
+  buttons: { text: string; url?: string }[],
+  params: Record<string, string>,
+  appUrl: string | undefined,
+): string | null {
+  if (!appUrl) return null; // no personal links without a public address
+  const bad = buttons.find(
+    (b, i) =>
+      LINK_SOURCES.includes(params[`button_${i}`]) &&
+      !`${appUrl}/j/`.startsWith(b.url?.split('{{')[0] ?? ''),
+  );
+  return bad
+    ? `The “${bad.text}” button can’t open the lead’s personal link. In WhatsApp Manager, set its link to ${appUrl}/j/{{1}}.`
+    : null;
 }
 
 /** The parts of an approved template a send needs (a DailyMessage keeps a copy as `template`). */
