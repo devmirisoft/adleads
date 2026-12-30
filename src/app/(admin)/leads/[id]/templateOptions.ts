@@ -1,5 +1,5 @@
 import 'server-only';
-import { formatDate, formatDays, formatMoney, formatTime } from '@/modules/core/utils';
+import { formatDate, formatDays, formatMoney, atClassTime } from '@/modules/core/utils';
 import { firstName } from '@/modules/enrollments';
 import type { LeadDetail } from '@/modules/leads';
 import { TEMPLATES, type TemplateName, type TemplateOption } from '@/modules/messaging';
@@ -20,7 +20,7 @@ export function templateOptions(lead: LeadDetail): TemplateOption[] {
         class_reminder: {
           name,
           batch: e.batch.name,
-          when: `${formatDays(e.batch.daysOfWeek)} at ${formatTime(e.batch.startTime)} IST`,
+          when: `${formatDays(e.batch.daysOfWeek)}${atClassTime(e.batch.startTime)}`,
           joinUrl: e.zoomJoinUrl,
         },
       }),

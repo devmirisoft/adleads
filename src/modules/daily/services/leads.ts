@@ -1,7 +1,7 @@
 import 'server-only';
 import type { Prisma } from '@/generated/prisma/client';
 import { paymentLinksAreFake } from '@/lib/config';
-import { formatDate, formatDays, formatTime } from '@/modules/core/utils';
+import { formatDate, formatDays, atClassTime } from '@/modules/core/utils';
 import { LEAD_STAGES, type LeadStage } from '@/modules/leads';
 import type { ValueSource } from '../constants';
 import type { DailyFilter } from '../types';
@@ -81,7 +81,7 @@ export function valuesFor(lead: LeadWithValues): Partial<Record<ValueSource, str
     full_name: full || 'there',
     course: e?.batch.course.name ?? lead.course?.name,
     batch: e?.batch.name,
-    batch_time: e && `${formatDays(e.batch.daysOfWeek)} at ${formatTime(e.batch.startTime)} IST`,
+    batch_time: e && `${formatDays(e.batch.daysOfWeek)}${atClassTime(e.batch.startTime)}`,
     trial_end: e && formatDate(e.trialEnd),
     class_link: e?.zoomJoinUrl ?? undefined,
     payment_link: pay ?? undefined,

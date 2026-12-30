@@ -1,7 +1,7 @@
 import 'server-only';
 import { now } from '@/lib/clock';
 import { db, type Tx } from '@/lib/db';
-import { addDays, formatDate, formatTime, istDate, isoWeekday } from '@/modules/core/utils';
+import { addDays, formatDate, atClassTime, istDate, isoWeekday } from '@/modules/core/utils';
 import { enqueue } from '@/modules/jobs';
 import { trackedLink } from './classLink';
 import { firstName } from './sendTrialLink';
@@ -72,7 +72,7 @@ export async function sendClassReminders(): Promise<number> {
       vars: {
         name: firstName(e.lead),
         batch: e.batch.name,
-        when: `tomorrow (${formatDate(first)}) at ${formatTime(e.batch.startTime)} IST`,
+        when: `tomorrow (${formatDate(first)})${atClassTime(e.batch.startTime)}`,
         joinUrl: e.zoomJoinUrl!,
       },
     });

@@ -3,7 +3,7 @@ import type { Prisma } from '@/generated/prisma/client';
 import { db } from '@/lib/db';
 import type { Paginated } from '@/modules/core/types';
 import type { BatchFilters } from '../types';
-import { batchSchedule } from '../utils';
+import { batchSchedule, isOngoing } from '../utils';
 
 const listInclude = { course: { select: { id: true, name: true } } } satisfies Prisma.BatchInclude;
 export type BatchListItem = Prisma.BatchGetPayload<{ include: typeof listInclude }>;
@@ -60,7 +60,7 @@ export async function exportBatches(f: BatchFilters): Promise<unknown[][]> {
       b.name,
       batchSchedule(b),
       ymd(b.startDate),
-      ymd(b.endDate),
+      isOngoing(b.endDate) ? '' : ymd(b.endDate),
       b.seatsTaken,
       b.status,
       b.trialLink,

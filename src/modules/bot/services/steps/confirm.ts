@@ -1,6 +1,6 @@
 import 'server-only';
 import { db } from '@/lib/db';
-import { formatDays, formatMoney, formatTime } from '@/modules/core/utils';
+import { formatDays, formatMoney, atClassTime } from '@/modules/core/utils';
 import { sendButtons } from '@/modules/messaging';
 import { getSetting } from '@/modules/settings';
 import type { BotStep } from '../../types';
@@ -35,7 +35,7 @@ export const confirmStep: BotStep = {
       course &&
         `Course: ${course.name} — ${formatMoney(course.feePaise)} after a ${trialDays}-day free trial`,
       batch &&
-        `Batch: ${batch.name} — ${formatDays(batch.daysOfWeek)} at ${formatTime(batch.startTime)} IST`,
+        `Batch: ${batch.name} — ${formatDays(batch.daysOfWeek)}${atClassTime(batch.startTime)}`,
     ]
       .filter(Boolean)
       .join('\n');

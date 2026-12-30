@@ -1,8 +1,15 @@
 import { z } from 'zod';
 import type { ApiResult, LinkKind } from '@/modules/core/types';
 
-const hhmm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use 24-hour HH:mm, e.g. 19:00');
-const ymd = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Pick a date');
+/** Optional: blank = all day / from today / no end (the service fills these in). */
+const hhmm = z
+  .string()
+  .regex(/^(([01]\d|2[0-3]):[0-5]\d)?$/, 'Use 24-hour HH:mm, e.g. 19:00')
+  .optional();
+const ymd = z
+  .string()
+  .regex(/^(\d{4}-\d{2}-\d{2})?$/, 'Pick a date')
+  .optional();
 const blank = (v: unknown) => (v === '' ? undefined : v);
 const isHttpsUrl = (v: string) => /^https:\/\/\S+$/.test(v) && URL.canParse(v);
 const PASTE_HTTPS = 'Paste the full link, starting with https://';
@@ -25,15 +32,14 @@ export const batchInputSchema = z
     endTime: hhmm,
     startDate: ymd,
     endDate: ymd,
-    zoomHostUser: z.email('Enter the Zoom host’s email'),
     trialLink: classLink,
     paidLink: classLink,
   })
-  .refine((b) => b.endTime > b.startTime, {
+  .refine((b) => !b.startTime || !b.endTime || b.endTime > b.startTime, {
     path: ['endTime'],
     message: 'Must be after the start time',
   })
-  .refine((b) => b.endDate >= b.startDate, {
+  .refine((b) => !b.startDate || !b.endDate || b.endDate >= b.startDate, {
     path: ['endDate'],
     message: 'Must be on or after the start date',
   });

@@ -8,7 +8,7 @@ import {
   addDays,
   formatDate,
   formatDays,
-  formatTime,
+  atClassTime,
   istDate,
   istTime,
   isMorning,
@@ -32,8 +32,7 @@ type Loaded = Prisma.EnrollmentGetPayload<{ include: typeof withLeadAndBatch }>;
 const load = (id: string) =>
   db.enrollment.findUniqueOrThrow({ where: { id }, include: withLeadAndBatch });
 
-const classTime = (b: Loaded['batch']) =>
-  `${formatDays(b.daysOfWeek)} at ${formatTime(b.startTime)} IST`;
+const classTime = (b: Loaded['batch']) => `${formatDays(b.daysOfWeek)}${atClassTime(b.startTime)}`;
 
 /** Call once a link has really gone out. */
 export const recordLinkSent = (enrollmentId: string, link: string) =>
